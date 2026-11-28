@@ -709,9 +709,11 @@
       if (k === "ArrowLeft")  { go(nextManual(S.pos, 1), true);  e.preventDefault(); }
       if (k === "ArrowRight") { go(nextManual(S.pos, -1), true); e.preventDefault(); }
       if (k === "ArrowUp" || k === "ArrowDown") {
-        const bs = [$("bList"), $("bPin"), $("bDone")];
+        // كل الأزرار الظاهرة في الشريط، بترتيب الصفحة، حتى يصل التركيز إلى أي زر
+        const bs = [...document.querySelectorAll("#rot nav button")].filter(b => b.offsetParent !== null);
         const at = bs.indexOf(document.activeElement);
-        bs[(at + (k === "ArrowDown" ? 1 : 2) + 3) % 3].focus(); e.preventDefault();
+        const next = at < 0 ? 0 : (at + (k === "ArrowDown" ? 1 : -1) + bs.length) % bs.length;
+        if (bs[next]) bs[next].focus(); e.preventDefault();
       }
       return;
     }
