@@ -146,6 +146,10 @@
   #rev .rev-item .n{color:var(--muted);font-size:2.4vh;flex:none}
   #rev .rev-item.done{opacity:.5;text-decoration:line-through}
   #rev .rev-empty{font-size:3.2vh;color:var(--muted);padding:4vh 0}
+  #rev .rev-row{display:flex;align-items:center;gap:2vw;background:var(--panel);border-radius:1.2vh;padding:1.2vh 2vw}
+  #rev .rev-row .txt{flex:1;font-size:3vh;font-weight:700;color:var(--text)}
+  #rev .rev-row .n{color:var(--muted);font-size:2.4vh}
+  #rev .rev-restore{font-size:2.6vh;font-weight:700;color:var(--text);background:var(--panel);border:1px solid var(--pin);border-radius:1vh;padding:1vh 2vw;flex:none}
   /* الهاتف (عمودي): أزرار التحكم في عمود على يمين الشاشة، بعيداً عن زر الرئيسية */
   @media (orientation: portrait){
     #rot{padding-right:24vw}
@@ -175,6 +179,7 @@
       <div class="next" id="next"></div>
       <nav>
         <button id="bRev">📋 المركّز عليها: ٠</button>
+        <button id="bDoneList">✅ المنجزة: ٠</button>
         <button id="bFocusOnly">🎯 المركّز عليها</button>
         <button id="bList">☰ كل المهام</button>
         <button id="bPin">📌 ثبّت هنا</button>
@@ -373,7 +378,8 @@
     const p = pages[S.pos], card = $("card");
     card.className = "card" + (p.main ? " main" : "") + (S.pinned ? " pinned" : "") + (isDone(p) ? " done" : "") + ((p.sub || []).length ? "" : " nosub");
     $("bList").classList.toggle("on", !!S.showAll);
-    $("bRev").textContent = "📋 المركّز عليها: " + ar(pages.filter(q => isFocus(q)).length);
+    $("bRev").textContent = "📋 المركّز عليها: " + ar(pages.filter(q => isFocus(q) && !isDone(q)).length);
+    $("bDoneList").textContent = "✅ المنجزة: " + ar(pages.filter(q => isDone(q)).length);
     $("bFocusOnly").classList.toggle("on", !S.showAll && focusOn());
     $("badge").textContent = (isFocus(p) ? "🎯 " : "") + (S.pinned ? "📌 مثبتة" : p.main ? "★ المهمة الوحيدة" : "مهمة " + numOf(S.pos));
     $("count").textContent = ar(S.pos + 1) + " من " + ar(pages.length);
@@ -494,11 +500,15 @@
 
   // ═══════════ عرض القائمة الكاملة ═══════════
   const BTN = [];
+  let VIS = [];
   function buildList(){
     const L = $("list"); L.innerHTML = ""; BTN.length = 0;
+    VIS = pages.map((p, i) => i).filter(i => !isDone(pages[i]));
+    const half = Math.ceil(VIS.length / 2);
     const c1 = document.createElement("div"), c2 = document.createElement("div");
     c1.className = c2.className = "col"; L.append(c1, c2);
-    pages.forEach((p, i) => {
+    VIS.forEach((i, k) => {
+      const p = pages[i];
       const b = document.createElement("button");
       b.className = "item" + (p.main ? " main" : "") + (isDone(p) ? " done" : "");
       const nSub = (p.sub || []).length;
@@ -506,7 +516,7 @@
       b.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt">' + p.t + '</span><span class="tag">' + tag + '</span>';
       b.onfocus = () => { S.pos = i; save(); applyFonts(); };
       b.onclick = () => { S.pinned = true; go(i, false); };
-      (i < HALF ? c1 : c2).appendChild(b); BTN.push(b);
+      (k < half ? c1 : c2).appendChild(b); BTN.push(b);
     });
   }
   let FIT = [];
@@ -514,13 +524,15 @@
     if ($("list").style.display === "none" || !BTN.length) return;
     const vh = innerHeight / 100, gap = vh, bord = .35 * vh, vpad = .5 * vh, hp = innerWidth / 100;
     const cols = [...$("list").children];
-    FIT = pages.map((p, i) => {
-      const c = cols[i < HALF ? 0 : 1], n = c.children.length;
+    const half = Math.ceil(VIS.length / 2);
+    FIT = VIS.map((i, q) => {
+      const p = pages[i];
+      const c = cols[q < half ? 0 : 1], n = c.children.length;
       const pb = 2 * bord + 2 * vpad, avail = c.clientHeight - gap * (n - 1) - n * pb;
       const r = {};
       [["free", pb + avail / n, 5.5], ["normal", pb + avail / (n + 1), 5.5], ["focus", pb + 2 * avail / (n + 1), 9]].forEach(([k, box, nbMax]) => {
         const H = box - pb, nb = Math.min(H * .7, nbMax * vh);
-        const tag = BTN[i].querySelector(".tag").textContent ? 9 * hp : 0;
+        const tag = BTN[q].querySelector(".tag").textContent ? 9 * hp : 0;
         r[k] = {f: maxFont(p.t, c.clientWidth - 2 * bord - 3 * hp - nb - tag - 4, H - 4, H, 600), nb};
       });
       return r;
@@ -529,23 +541,49 @@
   }
   function applyFonts(){
     if (!FIT.length) return;
-    const fc = S.pos < HALF ? 0 : 1;
-    BTN.forEach((b, i) => {
-      b.classList.toggle("sel", i === S.pos);
-      const st = (i < HALF ? 0 : 1) !== fc ? "free" : (i === S.pos ? "focus" : "normal");
-      b.querySelector(".txt").style.fontSize = FIT[i][st].f + "px";
-      b.style.setProperty("--nb", FIT[i][st].nb + "px");
+    const sk = VIS.indexOf(S.pos), half = Math.ceil(VIS.length / 2);
+    const fc = (sk < 0 ? 0 : sk) < half ? 0 : 1;
+    BTN.forEach((b, k) => {
+      b.classList.toggle("sel", k === sk);
+      const st = (k < half ? 0 : 1) !== fc ? "free" : (k === sk ? "focus" : "normal");
+      b.querySelector(".txt").style.fontSize = FIT[k][st].f + "px";
+      b.style.setProperty("--nb", FIT[k][st].nb + "px");
     });
   }
 
   // ═══════════ مراجعة المهام المركّز عليها (لا تُحفظ الحالة، تُفتح وتُغلق فقط) ═══════════
-  let revOpen = false;
+  let revOpen = false, revMode = "focus", clrArm = false;
   function buildRev(){
     const R = $("rev"); R.innerHTML = "";
     const back = document.createElement("button");
     back.className = "rev-back"; back.textContent = "رجوع";
     back.onclick = closeRev; R.append(back);
-    const items = pages.map((p, i) => [p, i]).filter(([p]) => isFocus(p));
+    if (revMode === "done") {
+      const doneItems = pages.map((p, i) => [p, i]).filter(([p]) => isDone(p));
+      if (doneItems.length) {
+        const clr = document.createElement("button");
+        clr.className = "rev-back";
+        clr.textContent = clrArm ? "تأكيد: مسح كل المنجزة" : "🗑 مسح المنجزة";
+        clr.onclick = () => {
+          if (!clrArm) { clrArm = true; buildRev(); setTimeout(() => { clrArm = false; if (revOpen && revMode === "done") buildRev(); }, 4000); return; }
+          clrArm = false; S.done = []; save(); pushShared(); buildRev(); renderRot();
+        };
+        R.append(clr);
+      } else {
+        const e = document.createElement("div"); e.className = "rev-empty";
+        e.textContent = "لا توجد مهام منجزة"; R.append(e);
+      }
+      doneItems.forEach(([p, i]) => {
+        const row = document.createElement("div"); row.className = "rev-row";
+        row.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt">' + p.t + '</span>';
+        const rs = document.createElement("button");
+        rs.className = "rev-restore"; rs.textContent = "↺ إعادة إلى المهام";
+        rs.onclick = () => { S.done = S.done.filter(x => x !== key(p)); save(); pushShared(); buildRev(); renderRot(); };
+        row.append(rs); R.append(row);
+      });
+      return;
+    }
+    const items = pages.map((p, i) => [p, i]).filter(([p]) => isFocus(p) && !isDone(p));
     if (!items.length) {
       const e = document.createElement("div"); e.className = "rev-empty";
       e.textContent = "لا توجد مهام مركّز عليها"; R.append(e);
@@ -558,9 +596,10 @@
       R.append(b);
     });
   }
-  function openRev(){ revOpen = true; buildRev(); $("rot").style.display = "none"; $("rev").style.display = "flex"; }
+  function openRev(mode){ revMode = mode || "focus"; revOpen = true; buildRev(); $("rot").style.display = "none"; $("rev").style.display = "flex"; }
   function closeRev(){ revOpen = false; $("rev").style.display = "none"; $("rot").style.display = "flex"; renderRot(); }
-  $("bRev").onclick = openRev;
+  $("bRev").onclick = () => openRev("focus");
+  $("bDoneList").onclick = () => openRev("done");
 
   // ═══════════ التبديل بين العرضين ═══════════
   function showRot(){
@@ -573,7 +612,7 @@
     S.view = "list"; save();
     $("rot").style.display = "none"; $("list").style.display = "flex";
     buildList(); fitList(); progress();
-    try { if (document.hasFocus() && BTN[S.pos]) BTN[S.pos].focus({preventScroll:true}); } catch(e){}
+    try { const sk = VIS.indexOf(S.pos); if (document.hasFocus() && BTN[sk]) BTN[sk].focus({preventScroll:true}); } catch(e){}
   }
   function progress(){
     $("progress").textContent = "المنجز " + ar(pages.filter(isDone).length) + " من " + ar(pages.length);
