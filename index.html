@@ -348,6 +348,8 @@
     save();
   }
   const isDone = p => !!p.done || S.done.includes(key(p));
+  // ترقيم المهام المتبقية فقط: الموقع بينها والعدد الكلي للمتبقية
+  const remain = () => { const v = pages.map((q, i) => i).filter(i => !isDone(pages[i])); const k = v.indexOf(S.pos); return [k < 0 ? 0 : k + 1, v.length]; };
   // التركيز: مهام تختارها صباحًا تتكرر وحدها حتى تزيلها
   const isFocus = p => (S.focus || []).includes(key(p));
   const focusOn = () => pages.some(p => isFocus(p) && !isDone(p));
@@ -382,7 +384,7 @@
     $("bDoneList").textContent = "✅ المنجزة: " + ar(pages.filter(q => isDone(q)).length);
     $("bFocusOnly").classList.toggle("on", !S.showAll && focusOn());
     $("badge").textContent = (isFocus(p) ? "🎯 " : "") + (S.pinned ? "📌 مثبتة" : p.main ? "★ المهمة الوحيدة" : "مهمة " + numOf(S.pos));
-    $("count").textContent = ar(S.pos + 1) + " من " + ar(pages.length);
+    $("count").textContent = ar(remain()[0]) + " من " + ar(remain()[1]);
     $("title").innerHTML = "<span>" + p.t + "</span>";   // غلاف واحد حتى لا تنفصل كلمات مثل STC
     const subs = p.sub || [];
     $("subs").innerHTML = subs.map(s => '<li' + (subDone(s) ? ' class="d"' : '') + '>' + subText(s) + '</li>').join("");
@@ -448,8 +450,8 @@
     [...lis].forEach((li, j) => { li.classList.toggle("cur", j === k); li.classList.remove("pulse"); });
     const p = pages[S.pos], open = openSubs(p);
     $("count").textContent = k >= 0
-      ? "بند " + ar(open.indexOf(k) + 1) + " من " + ar(open.length) + " · مهمة " + ar(S.pos + 1) + " من " + ar(pages.length)
-      : ar(S.pos + 1) + " من " + ar(pages.length);
+      ? "بند " + ar(open.indexOf(k) + 1) + " من " + ar(open.length) + " · مهمة " + ar(remain()[0]) + " من " + ar(remain()[1])
+      : ar(remain()[0]) + " من " + ar(remain()[1]);
     if (k >= 0) {
       const txt = subText(p.sub[k]), sp = $("spot"), cs = getComputedStyle(sp);
       $("spt").innerHTML = "<span>" + txt + "</span>";
