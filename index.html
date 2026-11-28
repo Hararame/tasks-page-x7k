@@ -322,6 +322,11 @@
     const d = row.data || {};
     if (Array.isArray(d.focus)) S.focus = d.focus;
     if (Array.isArray(d.done)) S.done = d.done;
+    // في وضع المركّز عليها: إن لم تعد المهمة الحالية ضمن المركّز عليها، انتقل إلى أول مهمة مركّزة متبقية
+    if (!S.showAll && focusOn() && !(isFocus(pages[S.pos]) && !isDone(pages[S.pos]))) {
+      const first = pages.findIndex(q => isFocus(q) && !isDone(q));
+      if (first >= 0) S.pos = first;
+    }
     save();
     if (S.view === "rot") renderRot(); else { buildList(); fitList(); progress(); }
   }
