@@ -178,7 +178,6 @@
     <div class="bottom">
       <div class="next" id="next"></div>
       <nav>
-        <button id="bRev">📋 المركّز عليها: ٠</button>
         <button id="bDoneList">✅ المنجزة: ٠</button>
         <button id="bFocusOnly">🎯 المركّز عليها</button>
         <button id="bList">☰ كل المهام</button>
@@ -380,7 +379,7 @@
     const p = pages[S.pos], card = $("card");
     card.className = "card" + (p.main ? " main" : "") + (S.pinned ? " pinned" : "") + (isDone(p) ? " done" : "") + ((p.sub || []).length ? "" : " nosub");
     $("bList").classList.toggle("on", !!S.showAll);
-    $("bRev").textContent = "📋 المركّز عليها: " + ar(pages.filter(q => isFocus(q) && !isDone(q)).length);
+    $("bFocusOnly").textContent = "🎯 المركّز عليها: " + ar(pages.filter(q => isFocus(q) && !isDone(q)).length);
     $("bDoneList").textContent = "✅ المنجزة: " + ar(pages.filter(q => isDone(q)).length);
     $("bFocusOnly").classList.toggle("on", !S.showAll && focusOn());
     $("badge").textContent = (isFocus(p) ? "🎯 " : "") + (S.pinned ? "📌 مثبتة" : p.main ? "★ المهمة الوحيدة" : "مهمة " + numOf(S.pos));
@@ -600,7 +599,6 @@
   }
   function openRev(mode){ revMode = mode || "focus"; revOpen = true; buildRev(); $("rot").style.display = "none"; $("rev").style.display = "flex"; }
   function closeRev(){ revOpen = false; $("rev").style.display = "none"; $("rot").style.display = "flex"; renderRot(); }
-  $("bRev").onclick = () => openRev("focus");
   $("bDoneList").onclick = () => openRev("done");
 
   // ═══════════ التبديل بين العرضين ═══════════
