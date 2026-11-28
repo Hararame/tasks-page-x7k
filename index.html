@@ -758,6 +758,9 @@
       });
     } catch(e){}
   }
+  // تنبيه مستقل كل 3 دقائق، بغض النظر عن الدوران
+  const REMIND_SEC = 180;
+  setInterval(beep, REMIND_SEC * 1000);
   function pulse(el){
     el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse"); beep();
   }
