@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>مهامي اليومية</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b1020; --panel:#121a33; --card:#1b2445; --line:#24305a;
+    --text:#eef2ff; --muted:#8a96c2; --accent:#f5b83d; --pin:#3dd6a3; --done:#4a5480; --red:#ff3b30;
+  }
+  :root{color-scheme:dark}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);color:var(--text);
+    font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;overflow:hidden}
+  button{font:inherit;color:inherit;cursor:pointer}
+  .wrap{height:100vh;display:flex;flex-direction:column;padding:3vh 7vw 2.4vh 5vw;gap:1.6vh}
+
+  /* الرأس: العنوان والتاريخ والساعة */
+  header{display:flex;justify-content:space-between;align-items:center;
+    border-bottom:2px solid var(--line);padding-bottom:1.2vh}
+  h1{font-size:4.2vh;font-weight:700}
+  .clock{display:flex;align-items:center;gap:1.6vw;font-size:5.6vh;font-weight:600;color:#c9d3ff;
+    font-variant-numeric:tabular-nums;line-height:1.1}
+  .clock .t{direction:ltr;unicode-bidi:isolate;display:inline-flex;align-items:baseline}
+  .clock b{color:var(--accent);font-size:8vh;font-weight:700}
+  .clock .sec{color:var(--red);font-size:10vh;font-weight:700;min-width:2.3ch;margin-left:.6vw;line-height:1}
+  .clock .ap{color:var(--accent);font-size:5.6vh;font-weight:700}
+
+  /* ───── عرض الدوران: مهمة واحدة بصفحة كاملة ───── */
+  #rot{flex:1;min-height:0;display:flex;flex-direction:column;gap:1.4vh}
+  .card{flex:1;min-height:0;display:flex;flex-direction:column;gap:2.4vh;
+    background:var(--card);border-radius:2vh;border:0.5vh solid var(--accent);padding:3vh 4vw;overflow:hidden}
+  .card.main{border-color:var(--accent)}
+  .card.pinned{border-color:var(--pin)}
+  .card .top{display:flex;justify-content:space-between;align-items:center;gap:2vw}
+  .badge{font-size:3.2vh;font-weight:700;padding:.8vh 2vw;border-radius:5vh;background:var(--accent);color:#1a1300}
+  .card.pinned .badge{background:var(--pin);color:#002418}
+  .card .count{font-size:3vh;color:var(--muted);font-weight:600}
+  .card .title{font-weight:700;line-height:1.2;font-size:9vh}
+  .card .subs{flex:1;min-height:0;list-style:none;display:flex;flex-direction:column;gap:.6em;
+    font-weight:600;line-height:1.2;font-size:4vh;border-top:2px solid var(--line);padding-top:2.2vh}
+  .card .subs:empty{display:none}
+  .card .subs.two{display:block;columns:2;column-gap:3vw}
+  .card .subs.two li{break-inside:avoid;margin-bottom:.45em}
+  .card .subs li{display:flex;gap:.7em;align-items:flex-start}
+  .card .subs li::before{content:"";flex:0 0 auto;width:.8em;height:.8em;margin-top:.2em;border-radius:50%;
+    border:.12em solid var(--accent)}
+  .card .subs li.d{color:var(--done);text-decoration:line-through}
+  .card .subs li.d::before{background:var(--done);border-color:var(--done)}
+  .card .subs li{transition:transform .25s, background .25s; border-radius:.4em; padding:.05em .3em; transform-origin:right center}
+  .card .subs li.cur{background:var(--accent);color:#1a1300;transform:scale(1.12);position:relative;z-index:2}
+  .card .subs li.cur::before{border-color:#1a1300;background:#1a1300}
+  .card .subs li.cur.pulse{animation:nudge 1.8s ease-in-out 1}
+  /* وضع التركيز: البند الحالي بصفحة كبيرة (٦٠٪ من الشاشة) */
+  .spot,.snext{display:none}
+  .card.spotmode .subs{display:none}
+  .card.spotmode .spot{display:flex;flex:0 0 auto;align-items:center;justify-content:center;text-align:center;
+    background:var(--accent);border-radius:2vh;padding:2vh 3vw;border:.4vh solid #ffd77a}
+  .card.spotmode .spt{color:#0d0a00 !important;-webkit-text-fill-color:#0d0a00;font-weight:700;line-height:1.25;max-width:100%}
+  .card.spotmode .snext{display:block;text-align:center;color:var(--muted);font-size:2.8vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card.spotmode .snext b{color:var(--text);font-weight:600}
+  .card.spotmode .title{flex:1 1 auto;min-height:0;display:flex;align-items:center}
+  .card.spotmode{gap:1.2vh;padding:1.6vh 3vw}
+  .card.spotmode .top{display:none}
+  body.spotmode footer{display:none}
+  .spot.pulse{animation:nudge 1.8s ease-in-out 1}
+  .card.done .title{color:var(--done);text-decoration:line-through}
+  .card.nosub .title{flex:1;display:flex;align-items:center}
+
+  /* شريط الوقت المتبقي للمهمة الحالية */
+  .bar{height:1vh;background:var(--panel);border-radius:1vh;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--accent)}
+  .bar.pinned i{width:100% !important;transition:none !important;background:var(--pin)}
+
+  .bottom{display:flex;justify-content:space-between;align-items:center;gap:2vw}
+  .next{font-size:2.8vh;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .next b{color:var(--text);font-weight:600}
+  nav{display:flex;flex-wrap:wrap;gap:1.2vw;flex:0 0 auto}
+  nav button{font-size:2.8vh;font-weight:700;background:var(--panel);
+    border:0.35vh solid var(--line);border-radius:1.4vh;padding:1vh 2vw;white-space:nowrap}
+  nav button:focus{outline:none;border-color:var(--accent);background:#26305a}
+  nav button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+  nav button.flash{background:var(--accent);color:#1a1400;border-color:var(--accent)}
+  nav #bPin.on{border-color:var(--pin);color:var(--pin)}
+  nav #bFocus.on{border-color:var(--accent);color:var(--accent)}
+  nav button.on{border-color:var(--accent);color:var(--accent)}
+
+  /* ───── عرض القائمة الكاملة ───── */
+  #list{flex:1;min-height:0;display:none;gap:1.6vw}
+  .col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:1vh}
+  .item{flex:1 1 0;min-height:0;display:flex;align-items:center;gap:1vw;text-align:start;overflow:hidden;
+    background:var(--panel);border:0.35vh solid transparent;border-radius:1.4vh;padding:0.5vh 1vw;
+    font-weight:600;line-height:1.15}
+  .item .n{flex:0 0 auto;width:var(--nb,4vh);height:var(--nb,4vh);border-radius:50%;display:grid;place-items:center;
+    background:var(--line);color:var(--muted);font-size:calc(var(--nb,4vh) * .5);font-weight:700}
+  .item .txt{flex:1 1 auto;min-width:0;font-size:3vh}
+  .item .tag{flex:0 0 auto;font-size:2.2vh;font-weight:700;color:var(--muted)}
+  .item.main .n{background:var(--accent);color:#1a1300}
+  .item.done{color:var(--done)}
+  .item.done .txt{text-decoration:line-through}
+  .item:focus{outline:none}
+  .item.sel{flex-grow:2;background:var(--accent);color:#1a1300;border-color:#ffd77a;position:relative;z-index:2}
+  .item.sel .n{background:#1a1300;color:var(--accent)}
+  .item.sel .tag{color:#1a1300}
+
+  /* نبضة التنبيه */
+  @keyframes nudge{
+    0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,90,60,0)}
+    15%,55%{transform:scale(1.03);border-color:#fff;box-shadow:0 0 6vh 2vh rgba(255,90,60,.85)}
+    35%,75%{transform:scale(1.01);box-shadow:0 0 2vh .5vh rgba(245,184,61,.5)}
+  }
+  .pulse{animation:nudge 1.8s ease-in-out 1}
+
+  footer{display:flex;justify-content:space-between;color:var(--muted);font-size:2.3vh}
+  bdi.en{unicode-bidi:isolate;direction:ltr}
+
+  /* ───── شاشة الجوال العمودية ───── */
+  @media (orientation: portrait){
+    .wrap{padding:2vh 4vw 1.6vh 4vw;gap:1.2vh}
+    header{flex-direction:column;align-items:stretch;gap:.6vh}
+    h1{display:none}
+    .clock{justify-content:space-between;font-size:3.2vh;gap:2vw}
+    .clock b{font-size:5.2vh}
+    .clock .sec{font-size:6vh}
+    .clock .ap{font-size:3.4vh}
+    .card{padding:2.4vh 5vw;gap:1.6vh}
+    .badge{font-size:2.4vh;padding:.6vh 4vw}
+    .card .count{font-size:2.2vh}
+    .bottom{flex-direction:column;align-items:stretch;gap:1vh}
+    .next{font-size:2vh;text-align:center}
+    nav{justify-content:space-between;gap:2vw}
+    nav button{flex:1;font-size:2.2vh;padding:1.2vh 1vw}
+    footer{font-size:1.7vh;gap:3vw}
+    #list{flex-direction:column;gap:1vh}
+  }
+  /* قائمة مراجعة المهام المركّز عليها */
+  #rev{flex:1;min-height:0;display:none;flex-direction:column;gap:1.2vh;overflow-y:auto;padding:0.5vh 0}
+  #rev .rev-back{align-self:flex-start;font-size:2.6vh;font-weight:700;color:var(--text);background:var(--panel);
+    border:0.35vh solid var(--line);border-radius:1.4vh;padding:1vh 2.5vw}
+  #rev .rev-item{display:flex;align-items:center;gap:2vw;text-align:start;font-size:3vh;font-weight:700;color:var(--text);
+    background:var(--panel);border:0.35vh solid var(--accent);border-radius:1.4vh;padding:1.4vh 2.5vw;line-height:1.5}
+  #rev .rev-item .n{color:var(--muted);font-size:2.4vh;flex:none}
+  #rev .rev-item.done{opacity:.5;text-decoration:line-through}
+  #rev .rev-empty{font-size:3.2vh;color:var(--muted);padding:4vh 0}
+  /* الهاتف (عمودي): أزرار التحكم في عمود على يمين الشاشة، بعيداً عن زر الرئيسية */
+  @media (orientation: portrait){
+    #rot{padding-right:24vw}
+    nav{position:fixed;right:1.2vw;left:auto;top:50%;transform:translateY(-50%);
+      flex-direction:column;flex-wrap:nowrap;gap:1.4vh;width:21vw;z-index:5}
+    nav button{flex:none;width:100%;font-size:2.1vh;padding:1.2vh 0.6vw;white-space:normal;text-align:center}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>مهامي اليومية</h1>
+    <div class="clock"><span id="date"></span><span class="t"><b id="time"></b><span class="sec" id="sec"></span></span><span class="ap" id="ap"></span></div>
+  </header>
+
+  <section id="rot">
+    <div class="card" id="card">
+      <div class="top"><span class="badge" id="badge"></span><span class="count" id="count"></span></div>
+      <div class="title" id="title"></div>
+      <ul class="subs" id="subs"></ul>
+      <div class="spot" id="spot"><div class="spt" id="spt"></div></div>
+      <div class="snext" id="snext"></div>
+    </div>
+    <div class="bar" id="bar"><i id="barFill"></i></div>
+    <div class="bottom">
+      <div class="next" id="next"></div>
+      <nav>
+        <button id="bRev">📋 المركّز عليها: ٠</button>
+        <button id="bFocusOnly">🎯 المركّز عليها</button>
+        <button id="bList">☰ كل المهام</button>
+        <button id="bPin">📌 ثبّت هنا</button>
+        <button id="bFocus">🎯 ركّز عليها</button>
+        <button id="bUnfocus">✖ إزالة من التركيز</button>
+        <button id="bDone">✓ تم</button>
+      </nav>
+    </div>
+  </section>
+
+  <div id="list"></div>
+  <div id="rev"></div>
+
+  <footer>
+    <span id="progress"></span>
+    <span>آخر تحديث: الثلاثاء ١٧ نوفمبر · ٣:٤٥ م · نسخة ٦٠-١٥</span>
+  </footer>
+</div>
+<script>
+  // ═══════════ البيانات: تُعدَّل من المحادثة فقط ═══════════
+  // MAIN = المهمة الوحيدة (أول الدورة بالذهبي). اتركها "" لإخفائها
+  // t = عنوان المهمة · done = منجزة · sub = المهام الفرعية (تظهر في صفحة المهمة فقط)
+  //   مهمة فرعية: "نص" أو {t:"نص", done:true}
+  const MAIN = {t:"طلب إعادة الجدولة للتمويل من جميع البنوك", sub:[]};
+  const TASKS = [
+    {t:"تقديم الجدول إلى شركة أملاك", sub:[]},
+    {t:'نقل الخط من ليبارا إلى <bdi class="en">STC</bdi>', sub:[]},
+    {t:"توقيع عقد المحامي", sub:[]},
+    {t:"التأمين", sub:[]},
+    {t:"اجتماع مع محمد البنيان", sub:[]},
+    {t:"تقديم عرض للدن على أرض مكة", sub:[]},
+    {t:"إنهاء معمارية «دوّر لي» لحملة الطائف", sub:[]},
+    {t:"مشروع بيع أرض السر", sub:[
+      "المتابعة مع خالد العمري",
+      "طباعة اللوحات في الموقع",
+      "إنهاء المعمارية في النظام"
+    ]},
+    {t:"نقل لوحة ٩١١ لـ«باسمح»", sub:[]},
+    {t:"البحث عن مقر جديد لهاشم", sub:[]},
+    {t:"المتابعة مع رامي لتحويل دفعة الشقة المتأخرة في مصر", sub:[]},
+    {t:"تجهيز المخيم للتأجير", sub:[]},
+    {t:"فتح حساب لشركة ريت", sub:[]},
+    {t:"إعداد مخيم لمحمد الجميح وإرسال الصور له", sub:[]},
+    {t:"متابعة قضية تحكيم مع المحامي", sub:[]},
+    {t:"المتابعة مع هيئة الحرمين", sub:[]},
+    {t:"تسويق أراضي لدن", sub:[]},
+    {t:"حجز اسم تجاري في وزارة التجارة باسم دورولي وتسجيل علامة تجارية", sub:[]},
+    {t:"إعادة إصدار عقد الوساطة مع الثبيتي وإصدار الإعلان", sub:[]},
+    {t:"البحث لأبو راكان عن أرض ما بين الدائري محمد بن سلمان وحطين والثغر، مساحة 4000 متر", sub:[]},
+    {t:"متابعة منصور الحربي والعجلان", sub:[]},
+    {t:"متابعة مع ماهر الوهيبي", sub:[]},
+    {t:"تجهيز فعالية الحسن يوم 5 ديسمبر", sub:[]},
+    {t:"بحث عن أراضي لدكتور بشار", sub:[]},
+    {t:"عرض أرض الموسى على محمد الحيد", sub:[]},
+    {t:"تعديل اللينكدين", sub:[]},
+    {t:"البحث عن انفلونسر صغار عن طريق ترندلي لحملة الطائف", sub:[]},
+    {t:"التعاقد مع سامي بخصوص الرقم الافتراضي", sub:[]},
+    {t:"عمل عقد وساطة محمد فادن", sub:[]},
+    {t:"طباعة لوحات السر", sub:[]},
+    {t:"متابعة مع أبو محمد القرعاوي بخصوص أرض البركان", sub:[]},
+    {t:"إرسال العروض إلى بدر القاضي والسبيعي", sub:[]},
+    {t:"الكرفان", sub:[
+      "السباكة",
+      "نظام بالونات موازنة السيارة: جهاز النفخ والساعات بها عطل",
+      "طرمبة الموية",
+      "فراغ الدركسون",
+      "الماء داخل المطبخ لا يعمل",
+      "فحص الكفرات والتأكد من سلامتها",
+      "شراء كفر سبير",
+      "شراء عدة تغيير البنشر",
+      "شراء رافعة إلكترونية",
+      "شراء ميزان هواء وجهاز تفريغ الكفرات",
+      "البحث عن خيمة صغيرة داخلية للمبيت",
+      "صيانة المكيف الداخلي",
+      "الأزرار تحت الدركسون: أيها يعمل وما وظيفته",
+      "فحص النظام الإلكتروني لشاشة الغاز والمياه",
+      "مروحة شفط الحمام",
+      "إكمال تركيب المظلة",
+      "فحص وتغيير أسلاك الكهرباء من البطارية لكامل المركبة وترتيبها وتنظيفها",
+      "صيانة مواسير تفريغ المياه: الجري ووتر والمجاري",
+      "شراء كيبل اشتراك البطارية",
+      "شراء حبل سحب قوي",
+      "صيانة جوال الثريا"
+    ]},
+    {t:"تمديد المجاري للمنزل", sub:[]},
+    {t:"متابعة مع بدر القاضي", sub:[]},
+    {t:"إرسال الأسعار لمحمد المالكي", sub:[]},
+    {t:"متابعة الاستفسار القانوني مع هيئة العقار بخصوص معمارية «دوّر لي»", sub:[]},
+    {t:"التقديم على رخصة جمعية «السابقون»", sub:[]},
+    {t:"توقيع مستند أعضاء مجلس الإدارة", sub:[]},
+    {t:"إرسال عرض أسعار لأبو محمد نسيب المشرب: القطعة ٨ و١٥، وجميع القطع، وقطعة البلاع، وقطع رجل الأمن", sub:[]},
+    {t:"متابعة مع المهندس هاني في الوصيل لاستلام الخرائط، والاتصال بمساح لرفع المساحة", sub:[]},
+    {t:"تأسيس مطعم «50 ساندويتش»", sub:[]},
+    {t:"ترتيب رحلة إلى حائل للدكتور عبدالله", sub:[]},
+    {t:"استكمال دراسة التقييم العقاري والحصول على الشهادة", sub:[]},
+    {t:"رفع قضية على مطوّر بيت عرقة", sub:[]},
+    {t:"متابعة عبدالرحمن بخصوص عقد وساطة أرض أبحر", sub:[]},
+    {t:"متابعة بيع أرض أبو حياد، ومتابعة محمد الشهري وإيلي معلوف", sub:[]},
+    {t:"تسليم كشف الحساب للبنك الأهلي يدويًا", sub:[]},
+    {t:"تسجيل العلامة التجارية «دورولي»", sub:["البحث في الهيئة عن علامات مشابهة","تجهيز الشعار بصيغة صورة","تحديد الفئات مع وكيل معتمد: ٣٥ و٣٦ وربما ٤٢ للمنصة الرقمية","تقديم الطلب ودفع الرسوم"]},
+    {t:"متابعة قضية منازعة تنفيذ", sub:[]},
+    {t:"تأسيس جمعية أول عمرة بالتنسيق مع بندر مهند", sub:[]},
+    {t:"المتابعة مع شركة نبرة", sub:[]}
+  ];
+  const SLIDE_SEC = 60;      // مدة عرض المهمة التي ليس لها مهام فرعية
+  const SUB_SEC = 15;        // مدة الوقوف على كل مهمة فرعية (المهمة تبقى حتى يمر المؤشر على كل فروعها)
+  const LIST_IDLE_SEC = 60;  // العودة من القائمة إلى الدوران بعد هذه المدة بلا لمس
+
+  // ═══════════ التجهيز ═══════════
+  const ar = n => n.toLocaleString("ar-SA");
+  const $ = id => document.getElementById(id);
+  const pages = [];
+  if (MAIN && MAIN.t) pages.push({...MAIN, main:true});
+  TASKS.forEach(x => pages.push(x));
+  const key = p => p.t.replace(/<[^>]+>/g,"");
+  const numOf = i => pages[i].main ? "★" : ar(MAIN && MAIN.t ? i : i + 1);
+  const HALF = Math.ceil(pages.length / 2);
+
+  // حالة هذا الجهاز فقط (موضع الدوران، التثبيت، والشطب من الريموت)
+  const S = {view:"rot", pos:0, pinned:false, done:[], focus:[]};
+  try { Object.assign(S, JSON.parse(localStorage.getItem("tasks-tv-v4")||"{}")); } catch(e){}
+  const save = () => { try { localStorage.setItem("tasks-tv-v4", JSON.stringify(S)); } catch(e){} };
+  // ── الحالة المشتركة (التركيز والمنجَز) داخل قاعدة بيانات المنصة، فلا تضيع بإطفاء الجهاز ──
+  let DB = null;
+  const SHARED = "state/main";
+  // تخزين دائم داخل Fully (يتطلب واجهة JavaScript مفعّلة في Fully)
+  const FULLY_KEY = "tasksState";
+  const hasFully = () => typeof window.fully !== "undefined" && typeof fully.setStringSetting === "function" && typeof fully.getStringSetting === "function";
+  function pushShared(){
+    if (hasFully()) { try { fully.setStringSetting(FULLY_KEY, JSON.stringify({focus: S.focus || [], done: S.done || []})); } catch(e){} }
+    if (!DB) return;
+    try { DB.doc(SHARED).set({focus: S.focus || [], done: S.done || []}).catch(() => {}); } catch(e){}
+  }
+  async function initShared(){
+    if (hasFully()) {
+      try {
+        const raw = fully.getStringSetting(FULLY_KEY);
+        if (raw) {
+          const d = JSON.parse(raw);
+          if (Array.isArray(d.focus)) S.focus = d.focus;
+          if (Array.isArray(d.done)) S.done = d.done;
+          save(); renderRot();
+          return;
+        }
+      } catch(e) {}
+    }
+    try {
+      if (!window.claude || !claude.use) return;
+      const db = await claude.use("db");
+      if (!db) return;
+      DB = db;
+      const snap = await db.doc(SHARED).get();
+      if (snap.exists) {
+        const d = snap.data() || {};
+        if (Array.isArray(d.focus)) S.focus = d.focus;
+        if (Array.isArray(d.done)) S.done = d.done;
+        save(); renderRot();
+      } else { pushShared(); }
+    } catch(e) {}
+  }
+  S.pos = Math.min(Math.max(0, S.pos|0), pages.length - 1);
+  // إعادة ضبط لمرة واحدة: تمسح التركيز والتثبيت المحفوظين من نسخ سابقة، وتُبقي المنجز
+  if (!localStorage.getItem("focus-reset-1117")) {
+    S.focus = []; S.pinned = false;
+    try { localStorage.setItem("focus-reset-1117", "1"); } catch(e){}
+    save();
+  }
+  const isDone = p => !!p.done || S.done.includes(key(p));
+  // التركيز: مهام تختارها صباحًا تتكرر وحدها حتى تزيلها
+  const isFocus = p => (S.focus || []).includes(key(p));
+  const focusOn = () => pages.some(p => isFocus(p) && !isDone(p));
+  // الدوران التلقائي يقتصر على المركّز عليها، إلا إذا ضغطت «كل المهام» (S.showAll)
+  const eligible = p => !isDone(p) && (S.showAll || !focusOn() || isFocus(p));
+  let slideStart = Date.now(), lastInput = Date.now();
+  // عند فتح الصفحة (مثلًا من التذكير): إن كانت المهمة الحالية غير مركّز عليها، ننتقل إلى المركّز عليها التالية
+  if (focusOn() && !eligible(pages[S.pos])) { S.pos = nextIndex(S.pos); save(); }
+
+  // ═══════════ مقاس الخط الأكبر الذي يتسع ═══════════
+  const meas = document.createElement("div");
+  meas.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;top:0;right:0;font-weight:600;line-height:1.2;white-space:normal;overflow-wrap:break-word";
+  document.body.appendChild(meas);
+  function maxFont(html, W, H, cap, weight){
+    meas.style.width = W + "px"; meas.style.fontWeight = weight || 600; meas.innerHTML = html;
+    let lo = 8, hi = Math.min(cap, H);
+    for (let k = 0; k < 14; k++) {
+      const f = (lo + hi) / 2; meas.style.fontSize = f + "px";
+      if (meas.scrollHeight <= H && meas.scrollWidth <= Math.ceil(W)) lo = f; else hi = f;
+    }
+    return Math.floor(lo * 0.95 * 10) / 10;
+  }
+
+  // ═══════════ عرض الدوران ═══════════
+  const subText = s => typeof s === "string" ? s : s.t;
+  const subDone = s => typeof s === "object" && !!s.done;
+  function renderRot(){
+    const p = pages[S.pos], card = $("card");
+    card.className = "card" + (p.main ? " main" : "") + (S.pinned ? " pinned" : "") + (isDone(p) ? " done" : "") + ((p.sub || []).length ? "" : " nosub");
+    $("bList").classList.toggle("on", !!S.showAll);
+    $("bRev").textContent = "📋 المركّز عليها: " + ar(pages.filter(q => isFocus(q)).length);
+    $("bFocusOnly").classList.toggle("on", !S.showAll && focusOn());
+    $("badge").textContent = (isFocus(p) ? "🎯 " : "") + (S.pinned ? "📌 مثبتة" : p.main ? "★ المهمة الوحيدة" : "مهمة " + numOf(S.pos));
+    $("count").textContent = ar(S.pos + 1) + " من " + ar(pages.length);
+    $("title").innerHTML = "<span>" + p.t + "</span>";   // غلاف واحد حتى لا تنفصل كلمات مثل STC
+    const subs = p.sub || [];
+    $("subs").innerHTML = subs.map(s => '<li' + (subDone(s) ? ' class="d"' : '') + '>' + subText(s) + '</li>').join("");
+    $("bPin").textContent = S.pinned ? "▶ استئناف الدوران" : "📌 ثبّت هنا";
+    $("bPin").classList.toggle("on", S.pinned);
+    $("bDone").textContent = isDone(p) ? "↺ إرجاع" : "✓ تم";
+    $("bFocus").classList.toggle("on", isFocus(p));
+    const n = nextIndex(S.pos);
+    $("next").innerHTML = n !== S.pos ? "التالية: <b>" + key(pages[n]) + "</b>" : "";
+    fitRot(); restartBar(); progress();
+    const open = openSubs(p);
+    if (open.length) {
+      const idx = Math.min(open.length - 1, Math.floor((Date.now() - slideStart) / 1000 / SUB_SEC));
+      setSub(open[idx], false);
+    } else setSub(-1, false);
+  }
+  function fitRot(){
+    const card = $("card"), cs = getComputedStyle(card);
+    const W = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const H = card.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const topH = card.querySelector(".top").offsetHeight, gap = parseFloat(cs.rowGap) || 0, vh = innerHeight / 100;
+    const subs = pages[S.pos].sub || [];
+    const spotmode = openSubs(pages[S.pos]).length > 0;
+    card.classList.toggle("spotmode", spotmode);
+    document.body.classList.toggle("spotmode", spotmode);
+    if (spotmode) {
+      const cs2 = getComputedStyle(card);
+      const W = card.clientWidth - parseFloat(cs2.paddingLeft) - parseFloat(cs2.paddingRight);
+      const H = card.clientHeight - parseFloat(cs2.paddingTop) - parseFloat(cs2.paddingBottom);
+      const gap = parseFloat(cs2.rowGap) || 0, topH = 0;
+      const nextH = 3.6 * vh;
+      const spotH = Math.min(60 * vh, H - nextH - 2 * gap - 6.5 * vh);   // ٦٠٪ من الشاشة، ويبقى سطر صغير للعنوان
+      $("spot").style.height = spotH + "px";
+      const tH = Math.max(4 * vh, H - spotH - nextH - 2 * gap - 4);
+      $("title").style.fontSize = maxFont(pages[S.pos].t, W, tH, 6 * vh, 700) + "px";
+      return;
+    }
+    const titleH = subs.length ? (H - topH - gap) * (subs.length > 8 ? 0.2 : 0.38) : H - topH - gap;
+    const tf = maxFont(pages[S.pos].t, W, titleH, 13 * vh, 700);
+    $("title").style.fontSize = tf + "px";
+    const two = subs.length > 8 && innerWidth > innerHeight;   // مهام فرعية كثيرة على شاشة عريضة: عمودان
+    $("subs").classList.toggle("two", two);
+    if (subs.length) {
+      const rest = H - topH - 2 * gap - $("title").offsetHeight - 2.4 * vh - 4;
+      const colW = two ? (W - 3 * innerWidth / 100) / 2 : W;
+      const html = subs.map(s => '<div style="padding-inline-start:1.5em;margin-bottom:' + (two ? '.45em' : '.6em') + '">' + subText(s) + '</div>').join("");
+      const f = two ? maxFont(html, colW, rest * 1.85, 6 * vh) : maxFont(html, W, rest, 6 * vh);
+      $("subs").style.fontSize = Math.min(f, tf * 0.75) + "px";
+      // تأكيد أخير: إن فاض المحتوى صغّر الخط حتى يتسع
+      let fs = Math.min(f, tf * 0.75), guard = 0;
+      while ($("subs").scrollHeight > $("subs").clientHeight + 2 && guard++ < 40) {
+        fs *= 0.95; $("subs").style.fontSize = fs + "px";
+      }
+    }
+  }
+  // المهام الفرعية غير المنجزة (المؤشر يمر عليها فقط)
+  const openSubs = p => (p.sub || []).map((x, k) => subDone(x) ? -1 : k).filter(k => k >= 0);
+  const slideDur = p => { const n = openSubs(p).length; return n ? n * SUB_SEC : SLIDE_SEC; };
+  let curSub = -1;
+  function setSub(k, withPulse){
+    curSub = k;
+    const lis = $("subs").children;
+    [...lis].forEach((li, j) => { li.classList.toggle("cur", j === k); li.classList.remove("pulse"); });
+    const p = pages[S.pos], open = openSubs(p);
+    $("count").textContent = k >= 0
+      ? "بند " + ar(open.indexOf(k) + 1) + " من " + ar(open.length) + " · مهمة " + ar(S.pos + 1) + " من " + ar(pages.length)
+      : ar(S.pos + 1) + " من " + ar(pages.length);
+    if (k >= 0) {
+      const txt = subText(p.sub[k]), sp = $("spot"), cs = getComputedStyle(sp);
+      $("spt").innerHTML = "<span>" + txt + "</span>";
+      const w = sp.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 6;
+      const h = sp.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 6;
+      let fz = maxFont(txt, w, h, 22 * innerHeight / 100, 700), g = 0;
+      $("spt").style.fontSize = fz + "px";
+      while (($("spt").scrollWidth > w + 8 || $("spt").scrollHeight > h + 8) && g++ < 60) { fz *= 0.94; $("spt").style.fontSize = fz + "px"; }
+      const ni = open.indexOf(k) + 1;
+      $("snext").innerHTML = "بند " + ar(ni) + " من " + ar(open.length) + " · " + (ni < open.length ? "التالي: <b>" + subText(p.sub[open[ni]]) + "</b>" : "آخر بند · بعده: <b>" + key(pages[nextIndex(S.pos)]) + "</b>");
+      if (withPulse) { sp.classList.remove("pulse"); void sp.offsetWidth; sp.classList.add("pulse"); beep(); }
+    }
+  }
+  function restartBar(){
+    const b = $("barFill"), bar = $("bar");
+    const frozen = S.pinned && !openSubs(pages[S.pos]).length;
+    bar.classList.toggle("pinned", frozen);
+    b.style.transition = "none"; b.style.width = "0";
+    if (frozen) return;
+    const D = slideDur(pages[S.pos]);
+    const left = Math.max(0, D - (Date.now() - slideStart) / 1000);
+    const done = 100 * (1 - left / D);
+    b.style.width = done + "%"; void b.offsetWidth;
+    b.style.transition = "width " + left + "s linear"; b.style.width = "100%";
+  }
+  // التنقل اليدوي (تحريك/أسهم/تم): يمرّ على كل المهام غير المنجزة، والتركيز يقيّد الدوران التلقائي فقط
+  function nextManual(from, dir){
+    dir = dir || 1;
+    for (let k = 1; k <= pages.length; k++) {
+      const i = ((from + dir * k) % pages.length + pages.length) % pages.length;
+      if (eligible(pages[i])) return i;
+    }
+    return from;
+  }
+  function nextIndex(from, dir){
+    dir = dir || 1;
+    for (let k = 1; k <= pages.length; k++) {
+      const i = (from + dir * k + pages.length * k) % pages.length;
+      if (eligible(pages[i])) return i;
+    }
+    return from;
+  }
+  function go(i, withPulse){
+    S.pos = i; slideStart = Date.now(); save();
+    showRot();
+    if (withPulse) pulse($("card"));
+  }
+
+  // ═══════════ عرض القائمة الكاملة ═══════════
+  const BTN = [];
+  function buildList(){
+    const L = $("list"); L.innerHTML = ""; BTN.length = 0;
+    const c1 = document.createElement("div"), c2 = document.createElement("div");
+    c1.className = c2.className = "col"; L.append(c1, c2);
+    pages.forEach((p, i) => {
+      const b = document.createElement("button");
+      b.className = "item" + (p.main ? " main" : "") + (isDone(p) ? " done" : "");
+      const nSub = (p.sub || []).length;
+      const tag = isDone(p) ? "منجزة ✓" : isFocus(p) ? "🎯 تركيز" : nSub ? ar(nSub) + " فرعية" : "";
+      b.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt">' + p.t + '</span><span class="tag">' + tag + '</span>';
+      b.onfocus = () => { S.pos = i; save(); applyFonts(); };
+      b.onclick = () => { S.pinned = true; go(i, false); };
+      (i < HALF ? c1 : c2).appendChild(b); BTN.push(b);
+    });
+  }
+  let FIT = [];
+  function fitList(){
+    if ($("list").style.display === "none" || !BTN.length) return;
+    const vh = innerHeight / 100, gap = vh, bord = .35 * vh, vpad = .5 * vh, hp = innerWidth / 100;
+    const cols = [...$("list").children];
+    FIT = pages.map((p, i) => {
+      const c = cols[i < HALF ? 0 : 1], n = c.children.length;
+      const pb = 2 * bord + 2 * vpad, avail = c.clientHeight - gap * (n - 1) - n * pb;
+      const r = {};
+      [["free", pb + avail / n, 5.5], ["normal", pb + avail / (n + 1), 5.5], ["focus", pb + 2 * avail / (n + 1), 9]].forEach(([k, box, nbMax]) => {
+        const H = box - pb, nb = Math.min(H * .7, nbMax * vh);
+        const tag = BTN[i].querySelector(".tag").textContent ? 9 * hp : 0;
+        r[k] = {f: maxFont(p.t, c.clientWidth - 2 * bord - 3 * hp - nb - tag - 4, H - 4, H, 600), nb};
+      });
+      return r;
+    });
+    applyFonts();
+  }
+  function applyFonts(){
+    if (!FIT.length) return;
+    const fc = S.pos < HALF ? 0 : 1;
+    BTN.forEach((b, i) => {
+      b.classList.toggle("sel", i === S.pos);
+      const st = (i < HALF ? 0 : 1) !== fc ? "free" : (i === S.pos ? "focus" : "normal");
+      b.querySelector(".txt").style.fontSize = FIT[i][st].f + "px";
+      b.style.setProperty("--nb", FIT[i][st].nb + "px");
+    });
+  }
+
+  // ═══════════ مراجعة المهام المركّز عليها (لا تُحفظ الحالة، تُفتح وتُغلق فقط) ═══════════
+  let revOpen = false;
+  function buildRev(){
+    const R = $("rev"); R.innerHTML = "";
+    const back = document.createElement("button");
+    back.className = "rev-back"; back.textContent = "رجوع";
+    back.onclick = closeRev; R.append(back);
+    const items = pages.map((p, i) => [p, i]).filter(([p]) => isFocus(p));
+    if (!items.length) {
+      const e = document.createElement("div"); e.className = "rev-empty";
+      e.textContent = "لا توجد مهام مركّز عليها"; R.append(e);
+    }
+    items.forEach(([p, i]) => {
+      const b = document.createElement("button");
+      b.className = "rev-item" + (isDone(p) ? " done" : "");
+      b.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt">' + p.t + '</span>';
+      b.onclick = () => { closeRev(); S.pinned = true; go(i, false); };
+      R.append(b);
+    });
+  }
+  function openRev(){ revOpen = true; buildRev(); $("rot").style.display = "none"; $("rev").style.display = "flex"; }
+  function closeRev(){ revOpen = false; $("rev").style.display = "none"; $("rot").style.display = "flex"; renderRot(); }
+  $("bRev").onclick = openRev;
+
+  // ═══════════ التبديل بين العرضين ═══════════
+  function showRot(){
+    S.view = "rot"; save();
+    $("list").style.display = "none"; $("rot").style.display = "flex";
+    renderRot();
+    try { if (document.hasFocus()) $("bList").focus({preventScroll:true}); } catch(e){}
+  }
+  function showList(){
+    S.view = "list"; save();
+    $("rot").style.display = "none"; $("list").style.display = "flex";
+    buildList(); fitList(); progress();
+    try { if (document.hasFocus() && BTN[S.pos]) BTN[S.pos].focus({preventScroll:true}); } catch(e){}
+  }
+  function progress(){
+    $("progress").textContent = "المنجز " + ar(pages.filter(isDone).length) + " من " + ar(pages.length);
+  }
+
+  // ═══════════ الأزرار والريموت ═══════════
+  // «كل المهام»: التقليب (باليد والتلقائي) على كل المهام، دون فتح القائمة
+  // «المركّز عليها»: التقليب (باليد والتلقائي) على المركّز عليها فقط
+  $("bList").onclick = () => { S.showAll = true; save(); renderRot(); };
+  // «المركّز عليها»: أول ضغطة تحوّل الوضع إلى المركّز عليها فقط، والضغطات التالية تنتقل إلى المركّز عليها التالية
+  let fLock = false;
+  const focusOnlyPress = b => {
+    if (fLock) return; fLock = true; setTimeout(() => { fLock = false; }, 400);
+    b.classList.add("flash"); setTimeout(() => b.classList.remove("flash"), 300);
+    if (S.showAll || !focusOn()) {
+      S.showAll = false;
+      if (focusOn() && !eligible(pages[S.pos])) go(nextIndex(S.pos), true); else { save(); renderRot(); }
+    } else {
+      go(nextIndex(S.pos), true);
+    }
+  };
+  const fb = $("bFocusOnly");
+  fb.addEventListener("pointerup", e => { e.preventDefault(); focusOnlyPress(fb); });
+  fb.addEventListener("click", () => focusOnlyPress(fb));
+  $("bPin").onclick = () => {
+    S.pinned = !S.pinned; if (!S.pinned) slideStart = Date.now(); save(); renderRot();
+  };
+  // زر «ركّز عليها»: ضغطة واحدة تبدّل التركيز على المهمة الحالية، ثم تنتقل إلى التالية (ويُلغى التثبيت)
+  // زرّان: «ركّز عليها» و«إزالة من التركيز». الضغط يضيء الزر بالأصفر لحظة، ولا ينقل الصفحة
+  let focusLock = false;
+  const setFocusOn = (on, btn) => {
+    if (focusLock) return;                       // منع تسجيل الضغطة مرتين
+    focusLock = true;
+    const p = pages[S.pos], k = key(p);
+    S.focus = (S.focus || []).filter(x => x !== k);
+    if (on) S.focus.push(k);
+    save(); pushShared(); renderRot();                         // الزر لا ينقل الصفحة، ولا يغيّر وضع التقليب
+    btn.classList.add("flash");
+    setTimeout(() => { btn.classList.remove("flash"); focusLock = false; }, 450);
+  };
+  [["bFocus", true], ["bUnfocus", false]].forEach(([id, on]) => {
+    const b = $(id);
+    b.addEventListener("pointerup", e => { e.preventDefault(); setFocusOn(on, b); });
+    b.addEventListener("click", () => setFocusOn(on, b));
+  });
+  $("bDone").onclick = () => {
+    const p = pages[S.pos], k = key(p);
+    if (p.done) return;
+    if (S.done.includes(k)) { S.done = S.done.filter(x => x !== k); save(); pushShared(); renderRot(); return; }
+    S.done.push(k); pushShared(); S.pinned = false; go(nextManual(S.pos), true);
+  };
+  const markInput = () => { lastInput = Date.now(); };
+  ["keydown","pointerdown","touchstart","wheel"].forEach(ev => document.addEventListener(ev, markInput, true));
+
+  document.addEventListener("keydown", e => {
+    const k = e.key, back = ["Escape","Backspace","BrowserBack","GoBack"].includes(k);
+    if (revOpen) { if (back) { closeRev(); e.preventDefault(); } return; }
+    if (S.view === "rot") {
+      if (back) { showList(); e.preventDefault(); return; }
+      // يمين/يسار: المهمة السابقة/التالية يدويًا (الاتجاه عربي: اليسار = التالية)
+      if (k === "ArrowLeft")  { go(nextManual(S.pos, 1), true);  e.preventDefault(); }
+      if (k === "ArrowRight") { go(nextManual(S.pos, -1), true); e.preventDefault(); }
+      if (k === "ArrowUp" || k === "ArrowDown") {
+        const bs = [$("bList"), $("bPin"), $("bDone")];
+        const at = bs.indexOf(document.activeElement);
+        bs[(at + (k === "ArrowDown" ? 1 : 2) + 3) % 3].focus(); e.preventDefault();
+      }
+      return;
+    }
+    if (back) { showRot(); e.preventDefault(); return; }
+    if (["ArrowDown","ArrowUp","ArrowLeft","ArrowRight"].includes(k)) {
+      const inFirst = S.pos < HALF, row = inFirst ? S.pos : S.pos - HALF;
+      const colLen = inFirst ? HALF : pages.length - HALF;
+      let np = S.pos;
+      if (k === "ArrowDown") np = inFirst ? (row + 1) % colLen : HALF + (row + 1) % colLen;
+      if (k === "ArrowUp")   np = inFirst ? (row - 1 + colLen) % colLen : HALF + (row - 1 + colLen) % colLen;
+      if (k === "ArrowLeft" && inFirst)   np = Math.min(HALF + row, pages.length - 1);
+      if (k === "ArrowRight" && !inFirst) np = row;
+      S.pos = np; BTN[S.pos].focus(); e.preventDefault();
+    }
+  });
+
+  // ═══════════ السحب باللمس (الجوال وشاشات اللمس) ═══════════
+  // يمين/يسار: المهمة الرئيسية التالية/السابقة · أعلى/أسفل: البند الفرعي التالي/السابق
+  function stepSub(dir){
+    const p = pages[S.pos], open = openSubs(p);
+    if (!open.length) { go(nextManual(S.pos, dir), true); return; }
+    let idx = open.indexOf(curSub) + dir;
+    if (idx >= open.length) { S.pinned = false; go(nextManual(S.pos, 1), true); return; }
+    if (idx < 0) { go(nextManual(S.pos, -1), true); return; }
+    slideStart = Date.now() - idx * SUB_SEC * 1000;   // يكمل المؤقت من هذا البند
+    restartBar(); setSub(open[idx], true);
+  }
+  let tX = 0, tY = 0, tOn = false;
+  $("rot").addEventListener("touchstart", e => {
+    if (e.target.closest("button")) { tOn = false; return; }
+    const t = e.changedTouches[0]; tX = t.clientX; tY = t.clientY; tOn = true;
+  }, {passive:true});
+  $("rot").addEventListener("touchend", e => {
+    if (!tOn) return; tOn = false;
+    const t = e.changedTouches[0], dx = t.clientX - tX, dy = t.clientY - tY;
+    const min = Math.min(innerWidth, innerHeight) * 0.12;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < min) return;
+    lastInput = Date.now();
+    if (Math.abs(dx) > Math.abs(dy)) go(nextManual(S.pos, dx > 0 ? 1 : -1), true);   // سحب لليمين = التالية (اتجاه عربي)
+    else stepSub(dy < 0 ? 1 : -1);                                                // سحب للأعلى = البند التالي
+  }, {passive:true});
+  $("rot").style.touchAction = "none";
+
+  // ═══════════ المؤقت: الدوران، والعودة من القائمة ═══════════
+  setInterval(() => {
+    if (S.view === "rot") {
+      const p = pages[S.pos], open = openSubs(p), el = (Date.now() - slideStart) / 1000;
+      if (open.length) {
+        // مهمة لها فروع: يمر المؤشر على كل الفروع (حتى لو فُتحت يدويًا)، ثم ينتقل للمهمة التالية
+        if (el >= slideDur(p)) { S.pinned = false; go(nextIndex(S.pos), true); }
+        else {
+          const k = open[Math.min(open.length - 1, Math.floor(el / SUB_SEC))];
+          if (k !== curSub) setSub(k, true);
+        }
+      } else if (!S.pinned && el >= slideDur(p)) go(nextIndex(S.pos), true);
+    } else if (Date.now() - lastInput >= LIST_IDLE_SEC * 1000) {
+      slideStart = Date.now(); showRot();
+    }
+  }, 1000);
+
+  // ═══════════ النبضة والصوت ═══════════
+  let AC = null;
+  const unlock = () => { try { AC = AC || new (window.AudioContext||window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume(); } catch(e){} };
+  document.addEventListener("keydown", unlock, true);
+  document.addEventListener("pointerdown", unlock, true);
+  function beep(){
+    try {
+      if (!AC || AC.state !== "running") return;
+      [0, .32].forEach(t0 => {
+        const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + t0;
+        o.type = "sine"; o.frequency.setValueAtTime(880, t); o.frequency.setValueAtTime(1320, t + .12);
+        g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.5, t + .02);
+        g.gain.exponentialRampToValueAtTime(.0001, t + .26);
+        o.connect(g).connect(AC.destination); o.start(t); o.stop(t + .28);
+      });
+    } catch(e){}
+  }
+  function pulse(el){
+    el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse"); beep();
+  }
+
+  // ═══════════ الساعة ═══════════
+  function tick(){
+    const d = new Date(), tz = {timeZone:"Asia/Riyadh"};
+    $("date").textContent = d.toLocaleDateString("ar-SA-u-ca-gregory",{...tz,weekday:"long",day:"numeric",month:"long"});
+    const p = {};
+    new Intl.DateTimeFormat("ar-SA-u-nu-arab",{...tz,hour:"numeric",minute:"2-digit",second:"2-digit",hour12:true})
+      .formatToParts(d).forEach(x => p[x.type] = x.value);
+    $("time").textContent = p.hour + ":" + p.minute;
+    $("sec").textContent = ":" + p.second;
+    $("ap").textContent = p.dayPeriod || "";
+  }
+  tick(); setInterval(tick, 1000);
+
+  // ═══════════ البدء ═══════════
+  const refit = () => { if (S.view === "rot") { fitRot(); if (curSub >= 0) setSub(curSub, false); } else fitList(); };
+  addEventListener("resize", refit);
+  if (document.fonts) {
+    try { document.fonts.addEventListener("loadingdone", refit); } catch(e){}
+    try { document.fonts.load('700 40px "IBM Plex Sans Arabic"', "مهام").then(refit); } catch(e){}
+  }
+  setTimeout(refit, 2500);
+  if (S.view === "list") showList(); else showRot();
+  initShared();
+</script>
+</body>
+</html>
