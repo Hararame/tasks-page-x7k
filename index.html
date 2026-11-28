@@ -348,8 +348,8 @@
     save();
   }
   const isDone = p => !!p.done || S.done.includes(key(p));
-  // ترقيم المهام المتبقية فقط: الموقع بينها والعدد الكلي للمتبقية
-  const remain = () => { const v = pages.map((q, i) => i).filter(i => !isDone(pages[i])); const k = v.indexOf(S.pos); return [k < 0 ? 0 : k + 1, v.length]; };
+  // ترقيم المهام المتبقية فقط (وفي وضع «المركّز عليها» تُحسب المركّز عليها فقط)
+  const remain = () => { const f = !S.showAll && focusOn(); const v = pages.map((q, i) => i).filter(i => !isDone(pages[i]) && (!f || isFocus(pages[i]))); const k = v.indexOf(S.pos); return [k < 0 ? 0 : k + 1, v.length]; };
   // التركيز: مهام تختارها صباحًا تتكرر وحدها حتى تزيلها
   const isFocus = p => (S.focus || []).includes(key(p));
   const focusOn = () => pages.some(p => isFocus(p) && !isDone(p));
