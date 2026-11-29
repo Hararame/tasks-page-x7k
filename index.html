@@ -815,6 +815,7 @@
   document.addEventListener("pointerdown", unlock, true);
   function beep(){
     try {
+      unlock();  // إنشاء/استئناف الصوت عند كل تنبيه، حتى لو لم يُلمس الجهاز بعد التشغيل
       if (!AC || AC.state !== "running") return;
       [0, .32].forEach(t0 => {
         const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + t0;
