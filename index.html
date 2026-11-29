@@ -692,14 +692,26 @@
       if (y < r.top + r.height / 2) t.parentNode.insertBefore(row, t);
       else t.parentNode.insertBefore(row, t.nextSibling);
     };
+    // التمرير التلقائي عند حافة القائمة أثناء السحب، حتى تصل المهمة إلى أول القائمة أو آخرها
+    let lastY = 0, autoTimer = null;
+    const autoScroll = () => {
+      const box = row.parentNode.getBoundingClientRect(), edge = 80, step = 12;
+      if (lastY < box.top + edge) row.parentNode.scrollTop -= step;
+      else if (lastY > box.bottom - edge) row.parentNode.scrollTop += step;
+      else return;
+      moveTo(lastY);
+    };
     function onMove(e){
       const y = e.touches ? e.touches[0].clientY : e.clientY;
       if (!dragging) { if (timer && Math.abs(y - sy) > 10) { clearTimeout(timer); timer = null; } return; }
       if (e.cancelable) e.preventDefault();
+      lastY = y;
       moveTo(y);
+      if (!autoTimer) autoTimer = setInterval(autoScroll, 16);
     }
     function onEnd(){
       if (timer) { clearTimeout(timer); timer = null; }
+      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
       unlisten();
       if (!dragging) return;
       dragging = false;
