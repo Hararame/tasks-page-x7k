@@ -661,39 +661,64 @@
   }
   // سحب الترتيب: ضغط مطوّل (450ms) ثم سحب عمودي؛ الضغط القصير يفتح المهمة كالمعتاد
   let dragJustEnded = false;
+  // اللمس: أحداث touch على المستند (أضمن على أندرويد من pointer events التي تُلغى أثناء الضغط المطوّل)
+  // الماوس: pointer events
   function attachDrag(row){
-    let timer = null, dragging = false, startY = 0;
-    row.addEventListener("contextmenu", e => e.preventDefault());
-    row.addEventListener("pointerdown", e => {
-      startY = e.clientY; dragging = false; dragJustEnded = false;
-      timer = setTimeout(() => {
-        timer = null; dragging = true;
-        try { row.setPointerCapture(e.pointerId); } catch (_) {}
-        row.style.opacity = "0.6"; row.style.boxShadow = "0 0 0 2px #888";
-        if (navigator.vibrate) navigator.vibrate(30);
-      }, 450);
-    });
-    row.addEventListener("pointermove", e => {
-      if (!dragging) { if (timer && Math.abs(e.clientY - startY) > 10) { clearTimeout(timer); timer = null; } return; }
-      const el = document.elementFromPoint(e.clientX, e.clientY);
-      const over = el && el.closest ? el.closest(".rev-row") : null;
-      if (over && over !== row && over.parentNode === row.parentNode) {
-        const r = over.getBoundingClientRect();
-        if (e.clientY < r.top + r.height / 2) over.parentNode.insertBefore(row, over);
-        else over.parentNode.insertBefore(row, over.nextSibling);
+    let timer = null, dragging = false, sy = 0;
+    const listen = (touch) => {
+      if (touch) {
+        document.addEventListener("touchmove", onMove, { passive: false });
+        document.addEventListener("touchend", onEnd);
+        document.addEventListener("touchcancel", onEnd);
+      } else {
+        document.addEventListener("pointermove", onMove);
+        document.addEventListener("pointerup", onEnd);
+        document.addEventListener("pointercancel", onEnd);
       }
-    });
-    const end = () => {
+    };
+    const unlisten = () => {
+      document.removeEventListener("touchmove", onMove);
+      document.removeEventListener("touchend", onEnd);
+      document.removeEventListener("touchcancel", onEnd);
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onEnd);
+      document.removeEventListener("pointercancel", onEnd);
+    };
+    const moveTo = y => {
+      const sibs = [...row.parentNode.querySelectorAll(".rev-row")].filter(r => r !== row);
+      const t = sibs.find(s => { const r = s.getBoundingClientRect(); return y >= r.top && y <= r.bottom; });
+      if (!t) return;
+      const r = t.getBoundingClientRect();
+      if (y < r.top + r.height / 2) t.parentNode.insertBefore(row, t);
+      else t.parentNode.insertBefore(row, t.nextSibling);
+    };
+    function onMove(e){
+      const y = e.touches ? e.touches[0].clientY : e.clientY;
+      if (!dragging) { if (timer && Math.abs(y - sy) > 10) { clearTimeout(timer); timer = null; } return; }
+      if (e.cancelable) e.preventDefault();
+      moveTo(y);
+    }
+    function onEnd(){
       if (timer) { clearTimeout(timer); timer = null; }
+      unlisten();
       if (!dragging) return;
       dragging = false;
       row.style.opacity = ""; row.style.boxShadow = "";
       dragJustEnded = true;
-      const keys = [...row.parentNode.querySelectorAll(".rev-row[data-key]")].map(r => r.dataset.key);
-      reorderFocus(keys);
+      reorderFocus([...row.parentNode.querySelectorAll(".rev-row[data-key]")].map(r => r.dataset.key));
+    }
+    const start = (y, touch) => {
+      sy = y; dragging = false; dragJustEnded = false;
+      unlisten(); listen(touch);
+      timer = setTimeout(() => {
+        timer = null; dragging = true;
+        row.style.opacity = "0.6"; row.style.boxShadow = "0 0 0 2px #888";
+        if (navigator.vibrate) navigator.vibrate(30);
+      }, 450);
     };
-    row.addEventListener("pointerup", end);
-    row.addEventListener("pointercancel", end);
+    row.addEventListener("contextmenu", e => e.preventDefault());
+    row.addEventListener("touchstart", e => start(e.touches[0].clientY, true), { passive: true });
+    row.addEventListener("pointerdown", e => { if (e.pointerType !== "touch") start(e.clientY, false); });
   }
   function openRev(mode){ revMode = mode || "focus"; revOpen = true; buildRev(); $("rot").style.display = "none"; $("rev").style.display = "flex"; }
   function closeRev(){ revOpen = false; $("rev").style.display = "none"; $("rot").style.display = "flex"; renderRot(); }
