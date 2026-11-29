@@ -393,11 +393,13 @@
     const ia = (S.order || []).indexOf(key(a[0])), ib = (S.order || []).indexOf(key(b[0]));
     return ((ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib)) || (a[1] - b[1]);
   });
-  function moveFocus(k, dir){
+  // ترقيم الأولوية: رقم 1 يصعد المهمة إلى أولى المركّز عليها، والباقي يُعاد ترقيمه تلقائياً
+  function setPrio(k, n){
     const list = focusItems().map(([p]) => key(p));
-    const idx = list.indexOf(k), j = idx + dir;
-    if (idx < 0 || j < 0 || j >= list.length) return;
-    [list[idx], list[j]] = [list[j], list[idx]];
+    const from = list.indexOf(k);
+    if (from < 0) return;
+    const to = Math.max(1, Math.min(list.length, parseInt(n, 10) || 1)) - 1;
+    list.splice(from, 1); list.splice(to, 0, k);
     S.order = list; save(); pushShared(); buildRev(); renderRot();
   }
   const focusOn = () => pages.some(p => isFocus(p) && !isDone(p));
@@ -655,11 +657,12 @@
       b.className = "rev-item" + (isDone(p) ? " done" : "");
       b.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt">' + p.t + '</span>';
       b.onclick = () => { closeRev(); S.pinned = true; go(i, false); };
-      const up = document.createElement("button"); up.className = "rev-restore"; up.textContent = "▲";
-      up.onclick = () => moveFocus(key(p), -1);
-      const dn = document.createElement("button"); dn.className = "rev-restore"; dn.textContent = "▼";
-      dn.onclick = () => moveFocus(key(p), 1);
-      row.append(b, up, dn);
+      const inp = document.createElement("input");
+      inp.type = "number"; inp.min = 1; inp.max = items.length; inp.value = idx + 1;
+      inp.className = "prio-in"; inp.setAttribute("aria-label", "الأولوية");
+      inp.style.cssText = "width:4.5em;font-size:1.1em;text-align:center;flex:0 0 auto";
+      inp.onchange = () => setPrio(key(p), inp.value);
+      row.append(inp, b);
       R.append(row);
     });
   }
