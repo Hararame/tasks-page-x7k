@@ -649,7 +649,7 @@
     items.forEach(([p, i]) => {
       const row = document.createElement("div"); row.className = "rev-row";
       row.dataset.key = key(p);
-      row.style.touchAction = "none"; row.style.userSelect = "none"; row.style.webkitUserSelect = "none";
+      row.style.userSelect = "none"; row.style.webkitUserSelect = "none";
       const b = document.createElement("button");
       b.className = "rev-item" + (isDone(p) ? " done" : "");
       b.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt">' + p.t + '</span>';
