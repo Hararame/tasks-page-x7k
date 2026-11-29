@@ -393,14 +393,9 @@
     const ia = (S.order || []).indexOf(key(a[0])), ib = (S.order || []).indexOf(key(b[0]));
     return ((ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib)) || (a[1] - b[1]);
   });
-  // ترقيم الأولوية: رقم 1 يصعد المهمة إلى أولى المركّز عليها، والباقي يُعاد ترقيمه تلقائياً
-  function setPrio(k, n){
-    const list = focusItems().map(([p]) => key(p));
-    const from = list.indexOf(k);
-    if (from < 0) return;
-    const to = Math.max(1, Math.min(list.length, parseInt(n, 10) || 1)) - 1;
-    list.splice(from, 1); list.splice(to, 0, k);
-    S.order = list; save(); pushShared(); buildRev(); renderRot();
+  // حفظ ترتيب المركّز عليها بعد السحب، ويُستخدم نفس الترتيب في الدوران والمزامنة
+  function reorderFocus(keys){
+    S.order = keys; save(); pushShared(); buildRev(); renderRot();
   }
   const focusOn = () => pages.some(p => isFocus(p) && !isDone(p));
   // الدوران التلقائي يقتصر على المركّز عليها، إلا إذا ضغطت «كل المهام» (S.showAll)
@@ -651,20 +646,54 @@
       const e = document.createElement("div"); e.className = "rev-empty";
       e.textContent = "لا توجد مهام مركّز عليها"; R.append(e);
     }
-    items.forEach(([p, i], idx) => {
+    items.forEach(([p, i]) => {
       const row = document.createElement("div"); row.className = "rev-row";
+      row.dataset.key = key(p);
+      row.style.touchAction = "none"; row.style.userSelect = "none"; row.style.webkitUserSelect = "none";
       const b = document.createElement("button");
       b.className = "rev-item" + (isDone(p) ? " done" : "");
       b.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt">' + p.t + '</span>';
-      b.onclick = () => { closeRev(); S.pinned = true; go(i, false); };
-      const inp = document.createElement("input");
-      inp.type = "number"; inp.min = 1; inp.max = items.length; inp.value = idx + 1;
-      inp.className = "prio-in"; inp.setAttribute("aria-label", "الأولوية");
-      inp.style.cssText = "width:4.5em;font-size:1.1em;text-align:center;flex:0 0 auto";
-      inp.onchange = () => setPrio(key(p), inp.value);
-      row.append(inp, b);
+      b.onclick = () => { if (dragJustEnded) { dragJustEnded = false; return; } closeRev(); S.pinned = true; go(i, false); };
+      row.append(b);
+      attachDrag(row);
       R.append(row);
     });
+  }
+  // سحب الترتيب: ضغط مطوّل (450ms) ثم سحب عمودي؛ الضغط القصير يفتح المهمة كالمعتاد
+  let dragJustEnded = false;
+  function attachDrag(row){
+    let timer = null, dragging = false, startY = 0;
+    row.addEventListener("contextmenu", e => e.preventDefault());
+    row.addEventListener("pointerdown", e => {
+      startY = e.clientY; dragging = false; dragJustEnded = false;
+      timer = setTimeout(() => {
+        timer = null; dragging = true;
+        try { row.setPointerCapture(e.pointerId); } catch (_) {}
+        row.style.opacity = "0.6"; row.style.boxShadow = "0 0 0 2px #888";
+        if (navigator.vibrate) navigator.vibrate(30);
+      }, 450);
+    });
+    row.addEventListener("pointermove", e => {
+      if (!dragging) { if (timer && Math.abs(e.clientY - startY) > 10) { clearTimeout(timer); timer = null; } return; }
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const over = el && el.closest ? el.closest(".rev-row") : null;
+      if (over && over !== row && over.parentNode === row.parentNode) {
+        const r = over.getBoundingClientRect();
+        if (e.clientY < r.top + r.height / 2) over.parentNode.insertBefore(row, over);
+        else over.parentNode.insertBefore(row, over.nextSibling);
+      }
+    });
+    const end = () => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (!dragging) return;
+      dragging = false;
+      row.style.opacity = ""; row.style.boxShadow = "";
+      dragJustEnded = true;
+      const keys = [...row.parentNode.querySelectorAll(".rev-row[data-key]")].map(r => r.dataset.key);
+      reorderFocus(keys);
+    };
+    row.addEventListener("pointerup", end);
+    row.addEventListener("pointercancel", end);
   }
   function openRev(mode){ revMode = mode || "focus"; revOpen = true; buildRev(); $("rot").style.display = "none"; $("rev").style.display = "flex"; }
   function closeRev(){ revOpen = false; $("rev").style.display = "none"; $("rot").style.display = "flex"; renderRot(); }
