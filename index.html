@@ -299,7 +299,7 @@
   const HALF = Math.ceil(pages.length / 2);
 
   // حالة هذا الجهاز فقط (موضع الدوران، التثبيت، والشطب من الريموت)
-  const S = {view:"rot", pos:0, pinned:false, done:[], focus:[]};
+  const S = {view:"rot", pos:0, pinned:false, done:[], focus:[], order:[]};
   try { Object.assign(S, JSON.parse(localStorage.getItem("tasks-tv-v4")||"{}")); } catch(e){}
   const save = () => { try { localStorage.setItem("tasks-tv-v4", JSON.stringify(S)); } catch(e){} };
   // ── الحالة المشتركة (التركيز والمنجَز) داخل قاعدة بيانات المنصة، فلا تضيع بإطفاء الجهاز ──
@@ -322,6 +322,7 @@
     const d = row.data || {};
     if (Array.isArray(d.focus)) S.focus = d.focus;
     if (Array.isArray(d.done)) S.done = d.done;
+    if (Array.isArray(d.order)) S.order = d.order;
     // في وضع المركّز عليها: إن لم تعد المهمة الحالية ضمن المركّز عليها، انتقل إلى أول مهمة مركّزة متبقية
     if (!S.showAll && focusOn() && !(isFocus(pages[S.pos]) && !isDone(pages[S.pos]))) {
       const first = pages.findIndex(q => isFocus(q) && !isDone(q));
@@ -331,11 +332,11 @@
     if (S.view === "rot") renderRot(); else { buildList(); fitList(); progress(); }
   }
   function pushShared(){
-    if (hasFully()) { try { fully.setStringSetting(FULLY_KEY, JSON.stringify({focus: S.focus || [], done: S.done || []})); } catch(e){} }
+    if (hasFully()) { try { fully.setStringSetting(FULLY_KEY, JSON.stringify({focus: S.focus || [], done: S.done || [], order: S.order || []})); } catch(e){} }
     fetch(SB_URL + "/rest/v1/tasks_state?id=eq.main", {
       method: "PATCH",
       headers: Object.assign({Prefer: "return=minimal"}, SB_HEAD),
-      body: JSON.stringify({data: {focus: S.focus || [], done: S.done || []}, updated_at: new Date().toISOString()})
+      body: JSON.stringify({data: {focus: S.focus || [], done: S.done || [], order: S.order || []}, updated_at: new Date().toISOString()})
     }).catch(() => {});
   }
   async function initShared(){
@@ -382,6 +383,18 @@
   const remain = () => { const f = !S.showAll && focusOn(); const v = pages.map((q, i) => i).filter(i => !isDone(pages[i]) && (!f || isFocus(pages[i]))); const k = v.indexOf(S.pos); return [k < 0 ? 0 : k + 1, v.length]; };
   // التركيز: مهام تختارها صباحًا تتكرر وحدها حتى تزيلها
   const isFocus = p => (S.focus || []).includes(key(p));
+  // المركّز عليها مرتبة حسب S.order، والباقي بترتيب القائمة الأصلي
+  const focusItems = () => pages.map((p, i) => [p, i]).filter(([p]) => isFocus(p) && !isDone(p)).sort((a, b) => {
+    const ia = (S.order || []).indexOf(key(a[0])), ib = (S.order || []).indexOf(key(b[0]));
+    return ((ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib)) || (a[1] - b[1]);
+  });
+  function moveFocus(k, dir){
+    const list = focusItems().map(([p]) => key(p));
+    const idx = list.indexOf(k), j = idx + dir;
+    if (idx < 0 || j < 0 || j >= list.length) return;
+    [list[idx], list[j]] = [list[j], list[idx]];
+    S.order = list; save(); pushShared(); buildRev(); renderRot();
+  }
   const focusOn = () => pages.some(p => isFocus(p) && !isDone(p));
   // الدوران التلقائي يقتصر على المركّز عليها، إلا إذا ضغطت «كل المهام» (S.showAll)
   const eligible = p => !isDone(p) && (S.showAll || !focusOn() || isFocus(p));
@@ -509,8 +522,17 @@
     b.style.transition = "width " + left + "s linear"; b.style.width = "100%";
   }
   // التنقل اليدوي (تحريك/أسهم/تم): يمرّ على كل المهام غير المنجزة، والتركيز يقيّد الدوران التلقائي فقط
+  // في وضع المركّز عليها يتبع التقليب ترتيب الأولوية (S.order)
+  function focusNav(from, dir){
+    const list = focusItems().map(([, i]) => i);
+    if (!list.length) return null;
+    const idx = list.indexOf(from);
+    if (idx < 0) return dir > 0 ? list[0] : list[list.length - 1];
+    return list[(idx + dir + list.length) % list.length];
+  }
   function nextManual(from, dir){
     dir = dir || 1;
+    if (focusOn() && !S.showAll) { const r = focusNav(from, dir); if (r !== null) return r; }
     for (let k = 1; k <= pages.length; k++) {
       const i = ((from + dir * k) % pages.length + pages.length) % pages.length;
       if (eligible(pages[i])) return i;
@@ -519,6 +541,7 @@
   }
   function nextIndex(from, dir){
     dir = dir || 1;
+    if (focusOn() && !S.showAll) { const r = focusNav(from, dir); if (r !== null) return r; }
     for (let k = 1; k <= pages.length; k++) {
       const i = (from + dir * k + pages.length * k) % pages.length;
       if (eligible(pages[i])) return i;
@@ -616,17 +639,23 @@
       });
       return;
     }
-    const items = pages.map((p, i) => [p, i]).filter(([p]) => isFocus(p) && !isDone(p));
+    const items = focusItems();
     if (!items.length) {
       const e = document.createElement("div"); e.className = "rev-empty";
       e.textContent = "لا توجد مهام مركّز عليها"; R.append(e);
     }
-    items.forEach(([p, i]) => {
+    items.forEach(([p, i], idx) => {
+      const row = document.createElement("div"); row.className = "rev-row";
       const b = document.createElement("button");
       b.className = "rev-item" + (isDone(p) ? " done" : "");
       b.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt">' + p.t + '</span>';
       b.onclick = () => { closeRev(); S.pinned = true; go(i, false); };
-      R.append(b);
+      const up = document.createElement("button"); up.className = "rev-restore"; up.textContent = "▲";
+      up.onclick = () => moveFocus(key(p), -1);
+      const dn = document.createElement("button"); dn.className = "rev-restore"; dn.textContent = "▼";
+      dn.onclick = () => moveFocus(key(p), 1);
+      row.append(b, up, dn);
+      R.append(row);
     });
   }
   function openRev(mode){ revMode = mode || "focus"; revOpen = true; buildRev(); $("rot").style.display = "none"; $("rev").style.display = "flex"; }
@@ -827,8 +856,8 @@
     try {
       const row = await sbLoad();
       if (!row || !row.data || !Array.isArray(row.data.focus) || !Array.isArray(row.data.done)) return;
-      const remote = JSON.stringify({f: row.data.focus, d: row.data.done});
-      const local = JSON.stringify({f: S.focus || [], d: S.done || []});
+      const remote = JSON.stringify({f: row.data.focus, d: row.data.done, o: row.data.order || []});
+      const local = JSON.stringify({f: S.focus || [], d: S.done || [], o: S.order || []});
       if (remote !== local) applyRemote(row);
     } catch(e) {}
   }, 5000);
