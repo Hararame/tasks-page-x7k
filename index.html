@@ -901,7 +901,8 @@
   }
   // تنبيه مستقل كل 3 دقائق، بغض النظر عن الدوران
   const REMIND_SEC = 180;
-  setInterval(beep, REMIND_SEC * 1000);
+  // لا يُصدر التنبيه إذا كان المستخدم يقلّب المهام الآن (آخر لمس/ضغطة/مفتاح قبل أقل من 15 ثانية)
+  setInterval(() => { if (Date.now() - lastInput > 15000) beep(); }, REMIND_SEC * 1000);
   // الوميض البصري فقط عند تغيير البند؛ الصوت يأتي من التنبيه المستقل كل 3 دقائق
   function pulse(el){
     el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse");
