@@ -508,7 +508,7 @@
       while (($("spt").scrollWidth > w + 8 || $("spt").scrollHeight > h + 8) && g++ < 60) { fz *= 0.94; $("spt").style.fontSize = fz + "px"; }
       const ni = open.indexOf(k) + 1;
       $("snext").innerHTML = "بند " + ar(ni) + " من " + ar(open.length) + " · " + (ni < open.length ? "التالي: <b>" + subText(p.sub[open[ni]]) + "</b>" : "آخر بند · بعده: <b>" + key(pages[nextIndex(S.pos)]) + "</b>");
-      if (withPulse) { sp.classList.remove("pulse"); void sp.offsetWidth; sp.classList.add("pulse"); beep(); }
+      if (withPulse) { sp.classList.remove("pulse"); void sp.offsetWidth; sp.classList.add("pulse"); }
     }
   }
   function restartBar(){
@@ -898,8 +898,9 @@
   // تنبيه مستقل كل 3 دقائق، بغض النظر عن الدوران
   const REMIND_SEC = 180;
   setInterval(beep, REMIND_SEC * 1000);
+  // الوميض البصري فقط عند تغيير البند؛ الصوت يأتي من التنبيه المستقل كل 3 دقائق
   function pulse(el){
-    el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse"); beep();
+    el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse");
   }
 
   // ═══════════ الساعة ═══════════
