@@ -561,7 +561,10 @@
   let VIS = [];
   function buildList(){
     const L = $("list"); L.innerHTML = ""; BTN.length = 0;
-    VIS = pages.map((p, i) => i).filter(i => !isDone(pages[i]));
+    // شاشة ما قبل القفل = قائمة التركيز: المركّز عليها فقط، مرتبة بترتيب السحب (S.order)
+    // إن لم تكن هناك مهام مركّز عليها تُعرض المهام المتبقية كاحتياط حتى لا تبقى الشاشة فارغة
+    VIS = focusItems().map(([p, i]) => i);
+    if (!VIS.length) VIS = pages.map((p, i) => i).filter(i => !isDone(pages[i]));
     const half = Math.ceil(VIS.length / 2);
     const c1 = document.createElement("div"), c2 = document.createElement("div");
     c1.className = c2.className = "col"; L.append(c1, c2);
