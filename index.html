@@ -561,10 +561,7 @@
   let VIS = [];
   function buildList(){
     const L = $("list"); L.innerHTML = ""; BTN.length = 0;
-    // شاشة ما قبل القفل = قائمة التركيز: المركّز عليها فقط، مرتبة بترتيب السحب (S.order)
-    // إن لم تكن هناك مهام مركّز عليها تُعرض المهام المتبقية كاحتياط حتى لا تبقى الشاشة فارغة
-    VIS = focusItems().map(([p, i]) => i);
-    if (!VIS.length) VIS = pages.map((p, i) => i).filter(i => !isDone(pages[i]));
+    VIS = pages.map((p, i) => i).filter(i => !isDone(pages[i]));
     const half = Math.ceil(VIS.length / 2);
     const c1 = document.createElement("div"), c2 = document.createElement("div");
     c1.className = c2.className = "col"; L.append(c1, c2);
@@ -743,15 +740,15 @@
   // ═══════════ التبديل بين العرضين ═══════════
   function showRot(){
     S.view = "rot"; save();
+    if (revOpen) { revOpen = false; $("rev").style.display = "none"; }
     $("list").style.display = "none"; $("rot").style.display = "flex";
     renderRot();
     try { if (document.hasFocus()) $("bList").focus({preventScroll:true}); } catch(e){}
   }
+  // شاشة ما قبل القفل = قائمة التركيز نفسها (مع السحب لإعادة الترتيب)
   function showList(){
     S.view = "list"; save();
-    $("rot").style.display = "none"; $("list").style.display = "flex";
-    buildList(); fitList(); progress();
-    try { const sk = VIS.indexOf(S.pos); if (document.hasFocus() && BTN[sk]) BTN[sk].focus({preventScroll:true}); } catch(e){}
+    openRev("focus");
   }
   function progress(){
     $("progress").textContent = "المنجز " + ar(pages.filter(isDone).length) + " من " + ar(pages.length);
