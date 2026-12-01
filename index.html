@@ -296,6 +296,7 @@
   const SLIDE_SEC = 60;      // مدة عرض المهمة التي ليس لها مهام فرعية
   const SUB_SEC = 15;        // مدة الوقوف على كل مهمة فرعية (المهمة تبقى حتى يمر المؤشر على كل فروعها)
   const LIST_IDLE_SEC = 60;  // العودة من القائمة إلى الدوران بعد هذه المدة بلا لمس
+  const isPhone = () => innerWidth < 700;  // الجوال: شاشة ضيقة
 
   // ═══════════ التجهيز ═══════════
   const ar = n => n.toLocaleString("ar-SA");
@@ -876,8 +877,9 @@
           if (k !== curSub) setSub(k, true);
         }
       } else if (!S.pinned && el >= slideDur(p)) go(nextIndex(S.pos), true);
-    } else if (Date.now() - lastInput >= LIST_IDLE_SEC * 1000) {
-      slideStart = Date.now(); showRot();
+    } else if (Date.now() - lastInput >= LIST_IDLE_SEC * 1000 && !revOpen) {
+      // على الجوال يبقى الرجوع إلى قائمة التركيز، وعلى التلفاز إلى التقليب
+      slideStart = Date.now(); if (isPhone()) showList(); else showRot();
     }
   }, 1000);
 
@@ -929,7 +931,9 @@
     try { document.fonts.load('700 40px "IBM Plex Sans Arabic"', "مهام").then(refit); } catch(e){}
   }
   setTimeout(refit, 2500);
-  if (S.view === "list") showList(); else showRot();
+  // الجوال (شاشة ضيقة): تفتح دائمًا على قائمة التركيز، بما فيها عند إيقاظ الشاشة قبل فتح القفل
+  if (isPhone() || S.view === "list") showList(); else showRot();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && isPhone() && !revOpen) showList(); });
   initShared();
   // مزامنة دورية: إذا غيّر جهاز آخر التركيز أو المنجز، يتحدث هذا الجهاز خلال ٥ ثوانٍ
   setInterval(async () => {
