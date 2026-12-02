@@ -861,6 +861,7 @@
     btn.style.cssText = "flex:none;font-size:1.1em;padding:.4em .8em";
     const doAdd = () => { const v = inp.value.trim(); if (v) addTask(v, toFocus); };
     btn.onclick = doAdd;
+    keepFocus(btn);
     inp.onkeydown = e => { if (e.key === "Enter") doAdd(); };
     row.append(inp, voiceMic(inp), btn);
     return row;
@@ -875,11 +876,17 @@
     if (toFocus) S.focus = (S.focus || []).concat([t]);
     logEv(toFocus ? "إضافة للتركيز" : "إضافة", t);
     save(); pushShared(); buildRev(); renderRot();
+    if (revOpen) { const R = $("rev"); R.scrollTop = R.scrollHeight; }
   }
   // إدخال صوتي بالعربية: يملأ حقل الإضافة بما قيل، ثم تضغط «إضافة» أو Enter للتأكيد
   // (يعمل في Chrome على الجوال واللابتوب؛ قد لا يعمل في متصفح التلفاز)
+  // منع الزر من سحب التركيز من الحقل: إغلاق لوحة المفاتيح يغيّر الصفحة فتضيع الضغطة
+  function keepFocus(b){
+    b.addEventListener("pointerdown", e => e.preventDefault());
+    b.addEventListener("mousedown", e => e.preventDefault());
+  }
   function voiceMic(inp){
-    const b = document.createElement("button"); b.textContent = "🎤";
+    const b = document.createElement("button"); b.textContent = "🎤"; keepFocus(b);
     b.title = "إدخال بالصوت";
     b.style.cssText = "flex:none;font-size:1.1em;padding:.4em .6em";
     b.onclick = () => {
@@ -891,7 +898,17 @@
         b.classList.add("flash");
         rec.onresult = e => { inp.value = e.results[0][0].transcript.trim(); inp.placeholder = "راجع النص ثم اضغط إضافة"; try { inp.focus(); } catch(_){} };
         rec.onend = () => { b.classList.remove("flash"); if (!inp.value) inp.placeholder = "لم يُلتقط صوت، حاول مرة أخرى"; };
-        rec.onerror = e => { b.classList.remove("flash"); inp.placeholder = "تعذّر الاستماع (" + (e.error || "خطأ") + ")"; };
+        rec.onerror = e => {
+          b.classList.remove("flash");
+          const m = {
+            "not-allowed": "الإذن مرفوض: اسمح للمتصفح بالميكروفون من إعدادات الموقع",
+            "service-not-allowed": "الإدخال الصوتي غير مسموح في هذا المتصفح",
+            "no-speech": "لم أسمع شيئًا، حاول مرة أخرى",
+            "network": "الإدخال الصوتي يحتاج اتصالًا بالإنترنت",
+            "audio-capture": "لا يوجد ميكروفون متاح"
+          };
+          inp.placeholder = m[e.error] || "تعذّر الاستماع، حاول مرة أخرى";
+        };
         rec.start();
       } catch(e){ inp.placeholder = "تعذّر تشغيل الإدخال الصوتي"; }
     };
@@ -910,7 +927,7 @@
     const no = document.createElement("button"); no.textContent = "✕";
     const close = () => bar.remove();
     const submit = () => { const v = inp.value.trim(); close(); if (v) addTask(v, toFocus); };
-    ok.onclick = submit; no.onclick = close;
+    ok.onclick = submit; no.onclick = close; keepFocus(ok); keepFocus(no);
     inp.onkeydown = e => { if (e.key === "Enter") submit(); else if (e.key === "Escape") close(); };
     bar.append(inp, voiceMic(inp), ok, no); document.body.append(bar);
     try { inp.focus(); } catch(e){}
