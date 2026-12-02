@@ -690,17 +690,8 @@
       });
       return;
     }
-    // إضافة مهمة جديدة من الصفحة: تُضاف إلى المركّز عليها مباشرة، وتُزامن مع كل الأجهزة
-    const addRow = document.createElement("div"); addRow.className = "add-row";
-    addRow.style.cssText = "display:flex;gap:.5em;margin:.5em 0;direction:rtl";
-    const addIn = document.createElement("input"); addIn.type = "text"; addIn.placeholder = "اكتب مهمة جديدة";
-    addIn.style.cssText = "flex:1;font-size:1.1em;padding:.4em .6em";
-    const addBtn = document.createElement("button"); addBtn.textContent = "＋ إضافة";
-    addBtn.style.cssText = "font-size:1.1em;padding:.4em .8em";
-    const doAdd = () => { const v = addIn.value.trim(); if (v) addTask(v); };
-    addBtn.onclick = doAdd;
-    addIn.onkeydown = e => { if (e.key === "Enter") doAdd(); };
-    addRow.append(addIn, voiceMic(addIn), addBtn); R.append(addRow);
+    // إضافة مهمة جديدة في قائمة التركيز: تُضاف إلى المركّز عليها وإلى كل المهام
+    R.append(makeAddRow(true));
     const items = focusItems();
     if (!items.length) {
       const e = document.createElement("div"); e.className = "rev-empty";
@@ -795,12 +786,12 @@
   // صف الإضافة (نص + 🎤 + زر)، ويضيف بحسب toFocus
   function makeAddRow(toFocus){
     const row = document.createElement("div"); row.className = "add-row";
-    row.style.cssText = "display:flex;gap:.5em;margin:.5em 0;direction:rtl";
+    row.style.cssText = "display:flex;flex-wrap:wrap;gap:.5em;margin:.5em 0;direction:rtl";
     const inp = document.createElement("input"); inp.type = "text";
     inp.placeholder = toFocus ? "اكتب مهمة جديدة" : "مهمة جديدة لكل المهام فقط";
-    inp.style.cssText = "flex:1;font-size:1.1em;padding:.4em .6em";
+    inp.style.cssText = "flex:1 1 100%;min-width:0;box-sizing:border-box;font-size:1.1em;padding:.4em .6em";
     const btn = document.createElement("button"); btn.textContent = "＋ إضافة";
-    btn.style.cssText = "font-size:1.1em;padding:.4em .8em";
+    btn.style.cssText = "flex:none;font-size:1.1em;padding:.4em .8em";
     const doAdd = () => { const v = inp.value.trim(); if (v) addTask(v, toFocus); };
     btn.onclick = doAdd;
     inp.onkeydown = e => { if (e.key === "Enter") doAdd(); };
@@ -823,15 +814,17 @@
   function voiceMic(inp){
     const b = document.createElement("button"); b.textContent = "🎤";
     b.title = "إدخال بالصوت";
+    b.style.cssText = "flex:none;font-size:1.1em;padding:.4em .6em";
     b.onclick = () => {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) { inp.placeholder = "الإدخال الصوتي غير مدعوم في هذا المتصفح"; return; }
       try {
         const rec = new SR(); rec.lang = "ar-SA"; rec.interimResults = false; rec.maxAlternatives = 1;
+        inp.placeholder = "جارٍ الاستماع... تكلم الآن";
         b.classList.add("flash");
-        rec.onresult = e => { inp.value = e.results[0][0].transcript.trim(); try { inp.focus(); } catch(_){} };
-        rec.onend = () => b.classList.remove("flash");
-        rec.onerror = () => { b.classList.remove("flash"); inp.placeholder = "لم يُلتقط الصوت، حاول مرة أخرى"; };
+        rec.onresult = e => { inp.value = e.results[0][0].transcript.trim(); inp.placeholder = "راجع النص ثم اضغط إضافة"; try { inp.focus(); } catch(_){} };
+        rec.onend = () => { b.classList.remove("flash"); if (!inp.value) inp.placeholder = "لم يُلتقط صوت، حاول مرة أخرى"; };
+        rec.onerror = e => { b.classList.remove("flash"); inp.placeholder = "تعذّر الاستماع (" + (e.error || "خطأ") + ")"; };
         rec.start();
       } catch(e){ inp.placeholder = "تعذّر تشغيل الإدخال الصوتي"; }
     };
@@ -842,10 +835,10 @@
     let bar = $("addbar");
     if (bar) bar.remove();
     bar = document.createElement("div"); bar.id = "addbar";
-    bar.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:50;background:#1c2240;padding:.6em;display:flex;gap:.5em;direction:rtl";
+    bar.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:50;background:#1c2240;padding:.6em;display:flex;flex-wrap:wrap;gap:.5em;direction:rtl;box-sizing:border-box";
     const inp = document.createElement("input"); inp.type = "text";
     inp.placeholder = toFocus ? "مهمة جديدة: تُضاف للمركّز عليها وكل المهام" : "مهمة جديدة: تُضاف لكل المهام فقط";
-    inp.style.cssText = "flex:1;font-size:1.1em;padding:.4em .6em";
+    inp.style.cssText = "flex:1 1 100%;min-width:0;box-sizing:border-box;font-size:1.1em;padding:.4em .6em";
     const ok = document.createElement("button"); ok.textContent = "＋ إضافة";
     const no = document.createElement("button"); no.textContent = "✕";
     const close = () => bar.remove();
