@@ -676,6 +676,20 @@
       });
       return;
     }
+    // قائمة كل المهام كأسطر ملخّصة: تُفتح بالضغطة الثانية على «كل المهام»
+    if (revMode === "all") {
+      R.append(makeAddRow(false));
+      const allItems = pages.map((p, i) => [p, i]).filter(([p]) => !isDone(p));
+      if (!allItems.length) { const e = document.createElement("div"); e.className = "rev-empty"; e.textContent = "لا توجد مهام"; R.append(e); }
+      allItems.forEach(([p, i]) => {
+        const b = document.createElement("button"); b.className = "rev-item";
+        b.style.cssText = "display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+        b.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt">' + (isFocus(p) ? "🎯 " : "") + key(p).slice(0, 70) + '</span>';
+        b.onclick = () => { closeRev(); S.showAll = true; S.pinned = true; go(i, false); };
+        R.append(b);
+      });
+      return;
+    }
     // إضافة مهمة جديدة من الصفحة: تُضاف إلى المركّز عليها مباشرة، وتُزامن مع كل الأجهزة
     const addRow = document.createElement("div"); addRow.className = "add-row";
     addRow.style.cssText = "display:flex;gap:.5em;margin:.5em 0;direction:rtl";
@@ -778,6 +792,21 @@
     row.addEventListener("touchstart", e => start(e.touches[0].clientY, true), { passive: true });
     row.addEventListener("pointerdown", e => { if (e.pointerType !== "touch") start(e.clientY, false); });
   }
+  // صف الإضافة (نص + 🎤 + زر)، ويضيف بحسب toFocus
+  function makeAddRow(toFocus){
+    const row = document.createElement("div"); row.className = "add-row";
+    row.style.cssText = "display:flex;gap:.5em;margin:.5em 0;direction:rtl";
+    const inp = document.createElement("input"); inp.type = "text";
+    inp.placeholder = toFocus ? "اكتب مهمة جديدة" : "مهمة جديدة لكل المهام فقط";
+    inp.style.cssText = "flex:1;font-size:1.1em;padding:.4em .6em";
+    const btn = document.createElement("button"); btn.textContent = "＋ إضافة";
+    btn.style.cssText = "font-size:1.1em;padding:.4em .8em";
+    const doAdd = () => { const v = inp.value.trim(); if (v) addTask(v, toFocus); };
+    btn.onclick = doAdd;
+    inp.onkeydown = e => { if (e.key === "Enter") doAdd(); };
+    row.append(inp, voiceMic(inp), btn);
+    return row;
+  }
   // toFocus: تُضاف إلى المركّز عليها أيضًا، وإلا فإلى كل المهام فقط
   function addTask(text, toFocus = true){
     const t = text.replace(/[<>]/g, "").trim();
@@ -853,7 +882,11 @@
   // ═══════════ الأزرار والريموت ═══════════
   // «كل المهام»: التقليب (باليد والتلقائي) على كل المهام، دون فتح القائمة
   // «المركّز عليها»: التقليب (باليد والتلقائي) على المركّز عليها فقط
-  $("bList").onclick = () => { S.showAll = true; save(); renderRot(); };
+  // الضغطة الأولى: التقليب على كل المهام، الضغطة التالية: قائمة أسطر ملخّصة (للوصول السريع)
+  $("bList").onclick = () => {
+    if (!S.showAll) { S.showAll = true; save(); renderRot(); }
+    else openRev("all");
+  };
   // «المركّز عليها»: أول ضغطة تحوّل الوضع إلى المركّز عليها فقط، والضغطات التالية تنتقل إلى المركّز عليها التالية
   let fLock = false;
   const focusOnlyPress = b => {
