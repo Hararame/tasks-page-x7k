@@ -307,13 +307,24 @@
   let EXTRA = [], LOG = [];
   try { EXTRA = JSON.parse(localStorage.getItem("tasks-extra-v1") || "[]"); } catch(e){}
   try { LOG = JSON.parse(localStorage.getItem("tasks-log-v1") || "[]"); } catch(e){}
+  // تعديلات النص والبنود الفرعية للمهام، مفهرسة بالنص الأصلي (base) وتُزامن مع الأجهزة
+  let OVR = {};
+  try { OVR = JSON.parse(localStorage.getItem("tasks-ovr-v1") || "{}") || {}; } catch(e){}
   const pages = [];
   let HALF = 0;
   function rebuildPages(){
     pages.length = 0;
-    if (MAIN && MAIN.t) pages.push({...MAIN, main:true});
-    TASKS.forEach(x => pages.push(x));
-    EXTRA.forEach(x => pages.push(x));
+    const mk = (x, isMain) => {
+      const base = x.base || x.t.replace(/<[^>]+>/g,"");
+      const q = {...x, base};
+      const o = OVR[base];
+      if (o) { q.t = o.t; if (o.sub) q.sub = o.sub; else delete q.sub; }
+      if (isMain) q.main = true;
+      return q;
+    };
+    if (MAIN && MAIN.t) pages.push(mk(MAIN, true));
+    TASKS.forEach(x => pages.push(mk(x, false)));
+    EXTRA.forEach(x => pages.push(mk(x, false)));
     HALF = Math.ceil(pages.length / 2);
   }
   rebuildPages();
@@ -361,6 +372,11 @@
       try { localStorage.setItem("tasks-extra-v1", JSON.stringify(EXTRA)); } catch(e){}
       rebuildPages();
     } else if (EXTRA.length) pushShared();   // صف قديم بلا مهام مضافة: ندفع المحلي إليه
+    if (d.ovr && typeof d.ovr === "object" && !Array.isArray(d.ovr)) {
+      OVR = d.ovr;
+      try { localStorage.setItem("tasks-ovr-v1", JSON.stringify(OVR)); } catch(e){}
+      rebuildPages();
+    }
     if (Array.isArray(d.log)) LOG = mergeLog(LOG, d.log);
     try { localStorage.setItem("tasks-log-v1", JSON.stringify(LOG)); } catch(e){}
     // في وضع المركّز عليها: إن لم تعد المهمة الحالية ضمن المركّز عليها، انتقل إلى أول مهمة مركّزة متبقية
@@ -376,7 +392,7 @@
     fetch(SB_URL + "/rest/v1/tasks_state?id=eq.main", {
       method: "PATCH",
       headers: Object.assign({Prefer: "return=minimal"}, SB_HEAD),
-      body: JSON.stringify({data: {focus: S.focus || [], done: S.done || [], order: S.order || [], extra: EXTRA, log: LOG.slice(-300)}, updated_at: new Date().toISOString()})
+      body: JSON.stringify({data: {focus: S.focus || [], done: S.done || [], order: S.order || [], extra: EXTRA, ovr: OVR, log: LOG.slice(-300)}, updated_at: new Date().toISOString()})
     }).catch(() => {});
   }
   async function initShared(){
@@ -685,8 +701,10 @@
         const b = document.createElement("button"); b.className = "rev-item";
         b.style.cssText = "display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
         b.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt">' + (isFocus(p) ? "🎯 " : "") + key(p).slice(0, 70) + '</span>';
+        b.style.flex = "1"; b.style.minWidth = "0";
         b.onclick = () => { closeRev(); S.showAll = true; S.pinned = true; go(i, false); };
-        R.append(b);
+        const rw = document.createElement("div"); rw.className = "rev-row";
+        rw.append(b, editBtn(p)); R.append(rw);
       });
       return;
     }
@@ -705,7 +723,8 @@
       b.className = "rev-item" + (isDone(p) ? " done" : "");
       b.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt">' + p.t + '</span>';
       b.onclick = () => { if (dragJustEnded) { dragJustEnded = false; return; } closeRev(); S.pinned = true; go(i, false); };
-      row.append(b);
+      b.style.flex = "1"; b.style.minWidth = "0";
+      row.append(b, editBtn(p));
       attachDrag(row);
       R.append(row);
     });
@@ -782,6 +801,54 @@
     row.addEventListener("contextmenu", e => e.preventDefault());
     row.addEventListener("touchstart", e => start(e.touches[0].clientY, true), { passive: true });
     row.addEventListener("pointerdown", e => { if (e.pointerType !== "touch") start(e.clientY, false); });
+  }
+  // ✎ تعديل المهمة: النص والبنود الفرعية (كل بند في سطر)
+  function editBtn(p){
+    const b = document.createElement("button"); b.textContent = "✎"; b.title = "تعديل";
+    b.style.cssText = "flex:none;font-size:1.2em;padding:.2em .6em";
+    b.onclick = ev => { ev.stopPropagation(); openEditBar(p); };
+    return b;
+  }
+  function persistOvr(){ try { localStorage.setItem("tasks-ovr-v1", JSON.stringify(OVR)); } catch(e){} }
+  function openEditBar(p){
+    const base = p.base || key(p);
+    let bar = $("editbar"); if (bar) bar.remove();
+    bar = document.createElement("div"); bar.id = "editbar";
+    bar.style.cssText = "position:fixed;left:0;top:0;right:0;bottom:0;z-index:60;background:#0b1020;padding:.8em;display:flex;flex-direction:column;gap:.6em;direction:rtl;box-sizing:border-box;overflow:auto";
+    const title = document.createElement("div"); title.textContent = "تعديل المهمة";
+    title.style.cssText = "font-size:1.2em;font-weight:700";
+    const inp = document.createElement("input"); inp.type = "text"; inp.value = key(p);
+    inp.style.cssText = "font-size:1.1em;padding:.5em;box-sizing:border-box;width:100%";
+    const sub = document.createElement("textarea"); sub.rows = 6;
+    sub.value = (p.sub || []).map(x => String(x).replace(/<[^>]+>/g, "")).join("\n");
+    sub.placeholder = "البنود الفرعية، كل بند في سطر";
+    sub.style.cssText = "font-size:1.05em;padding:.5em;box-sizing:border-box;width:100%";
+    const row = document.createElement("div"); row.style.cssText = "display:flex;gap:.5em;flex-wrap:wrap";
+    const ok = document.createElement("button"); ok.textContent = "حفظ";
+    const no = document.createElement("button"); no.textContent = "إلغاء";
+    row.append(voiceMic(inp), ok, no);
+    bar.append(title, inp, sub, row); document.body.append(bar);
+    const close = () => bar.remove();
+    no.onclick = close;
+    ok.onclick = () => { const v = inp.value, lines = sub.value.split("\n"); close(); saveEdit(base, v, lines); };
+    try { inp.focus(); } catch(e){}
+  }
+  function saveEdit(base, text, subLines){
+    const t = text.replace(/[<>]/g, "").trim();
+    if (!t) return;
+    const cur = pages.find(q => q.base === base);
+    const oldKey = cur ? key(cur) : base;
+    if (t !== oldKey && pages.some(q => key(q) === t)) return;   // لا تكرار
+    const subs = subLines.map(x => x.replace(/[<>]/g, "").trim()).filter(Boolean);
+    OVR[base] = subs.length ? {t, sub: subs} : {t};
+    persistOvr();
+    if (t !== oldKey) {
+      const ren = arr => (arr || []).map(x => x === oldKey ? t : x);
+      S.focus = ren(S.focus); S.done = ren(S.done); S.order = ren(S.order);
+    }
+    rebuildPages();
+    logEv("تعديل", t);
+    save(); pushShared(); buildRev(); renderRot();
   }
   // صف الإضافة (نص + 🎤 + زر)، ويضيف بحسب toFocus
   function makeAddRow(toFocus){
@@ -1059,8 +1126,8 @@
     try {
       const row = await sbLoad();
       if (!row || !row.data || !Array.isArray(row.data.focus) || !Array.isArray(row.data.done)) return;
-      const remote = JSON.stringify({f: row.data.focus, d: row.data.done, o: row.data.order || [], x: row.data.extra || []});
-      const local = JSON.stringify({f: S.focus || [], d: S.done || [], o: S.order || [], x: EXTRA});
+      const remote = JSON.stringify({f: row.data.focus, d: row.data.done, o: row.data.order || [], x: row.data.extra || [], v: row.data.ovr || {}});
+      const local = JSON.stringify({f: S.focus || [], d: S.done || [], o: S.order || [], x: EXTRA, v: OVR});
       if (remote !== local) applyRemote(row);
     } catch(e) {}
   }, 5000);
