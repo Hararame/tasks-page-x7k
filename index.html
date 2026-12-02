@@ -182,6 +182,7 @@
         <button id="bFocusOnly">🎯 المركّز عليها</button>
         <button id="bRev">📋 قائمة التركيز</button>
         <button id="bList">☰ كل المهام</button>
+        <button id="bAdd">＋ مهمة</button>
         <button id="bPin">📌 ثبّت هنا</button>
         <button id="bFocus">🎯 ركّز عليها</button>
         <button id="bUnfocus">✖ إزالة من التركيز</button>
@@ -777,20 +778,41 @@
     row.addEventListener("touchstart", e => start(e.touches[0].clientY, true), { passive: true });
     row.addEventListener("pointerdown", e => { if (e.pointerType !== "touch") start(e.clientY, false); });
   }
-  function addTask(text){
+  // toFocus: تُضاف إلى المركّز عليها أيضًا، وإلا فإلى كل المهام فقط
+  function addTask(text, toFocus = true){
     const t = text.replace(/[<>]/g, "").trim();
     if (!t || pages.some(p => key(p) === t)) return;   // لا تكرار
     EXTRA.push({t});
     try { localStorage.setItem("tasks-extra-v1", JSON.stringify(EXTRA)); } catch(e){}
     rebuildPages();
-    S.focus = (S.focus || []).concat([t]);
-    logEv("إضافة", t);
+    if (toFocus) S.focus = (S.focus || []).concat([t]);
+    logEv(toFocus ? "إضافة للتركيز" : "إضافة", t);
     save(); pushShared(); buildRev(); renderRot();
+  }
+  // شريط إضافة يظهر من زر «＋ مهمة» في صفحة التقليب؛ يحدد الوضع حسب الصفحة الحالية
+  function openAddBar(toFocus){
+    let bar = $("addbar");
+    if (bar) bar.remove();
+    bar = document.createElement("div"); bar.id = "addbar";
+    bar.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:50;background:#1c2240;padding:.6em;display:flex;gap:.5em;direction:rtl";
+    const inp = document.createElement("input"); inp.type = "text";
+    inp.placeholder = toFocus ? "مهمة جديدة: تُضاف للمركّز عليها وكل المهام" : "مهمة جديدة: تُضاف لكل المهام فقط";
+    inp.style.cssText = "flex:1;font-size:1.1em;padding:.4em .6em";
+    const ok = document.createElement("button"); ok.textContent = "＋ إضافة";
+    const no = document.createElement("button"); no.textContent = "✕";
+    const close = () => bar.remove();
+    const submit = () => { const v = inp.value.trim(); close(); if (v) addTask(v, toFocus); };
+    ok.onclick = submit; no.onclick = close;
+    inp.onkeydown = e => { if (e.key === "Enter") submit(); else if (e.key === "Escape") close(); };
+    bar.append(inp, ok, no); document.body.append(bar);
+    try { inp.focus(); } catch(e){}
   }
   function openRev(mode){ revMode = mode || "focus"; revOpen = true; buildRev(); $("rot").style.display = "none"; $("rev").style.display = "flex"; }
   function closeRev(){ revOpen = false; $("rev").style.display = "none"; $("rot").style.display = "flex"; renderRot(); }
   $("bRev").onclick = () => openRev("focus");
   $("bDoneList").onclick = () => openRev("done");
+  // في «كل المهام» تُضاف للقائمة فقط، وفي «المركّز عليها» تُضاف للمركّز عليها وللقائمة
+  $("bAdd").onclick = () => openAddBar(!S.showAll);
 
   // ═══════════ التبديل بين العرضين ═══════════
   function showRot(){
