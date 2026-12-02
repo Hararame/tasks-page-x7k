@@ -699,8 +699,8 @@
       if (!allItems.length) { const e = document.createElement("div"); e.className = "rev-empty"; e.textContent = "لا توجد مهام"; R.append(e); }
       allItems.forEach(([p, i]) => {
         const b = document.createElement("button"); b.className = "rev-item";
-        b.style.cssText = "display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
-        b.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt">' + (isFocus(p) ? "🎯 " : "") + key(p).slice(0, 70) + '</span>';
+        b.style.cssText = "display:flex;align-items:center;gap:2vw;flex:1;min-width:0;padding:0;margin:0;background:none;border:0;color:inherit;font-size:2.6vh;line-height:1.3;text-align:start";
+        b.innerHTML = '<span class="n" style="flex:none;font-size:2.2vh">' + numOf(i) + '</span><span class="txt" style="flex:1;min-width:0;font-size:inherit;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (isFocus(p) ? "🎯 " : "") + key(p).slice(0, 70) + '</span>';
         b.style.flex = "1"; b.style.minWidth = "0";
         b.onclick = () => { closeRev(); S.showAll = true; S.pinned = true; go(i, false); };
         const rw = document.createElement("div"); rw.className = "rev-row";
