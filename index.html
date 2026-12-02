@@ -686,7 +686,7 @@
     const doAdd = () => { const v = addIn.value.trim(); if (v) addTask(v); };
     addBtn.onclick = doAdd;
     addIn.onkeydown = e => { if (e.key === "Enter") doAdd(); };
-    addRow.append(addIn, addBtn); R.append(addRow);
+    addRow.append(addIn, voiceMic(addIn), addBtn); R.append(addRow);
     const items = focusItems();
     if (!items.length) {
       const e = document.createElement("div"); e.className = "rev-empty";
@@ -789,6 +789,25 @@
     logEv(toFocus ? "إضافة للتركيز" : "إضافة", t);
     save(); pushShared(); buildRev(); renderRot();
   }
+  // إدخال صوتي بالعربية: يملأ حقل الإضافة بما قيل، ثم تضغط «إضافة» أو Enter للتأكيد
+  // (يعمل في Chrome على الجوال واللابتوب؛ قد لا يعمل في متصفح التلفاز)
+  function voiceMic(inp){
+    const b = document.createElement("button"); b.textContent = "🎤";
+    b.title = "إدخال بالصوت";
+    b.onclick = () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { inp.placeholder = "الإدخال الصوتي غير مدعوم في هذا المتصفح"; return; }
+      try {
+        const rec = new SR(); rec.lang = "ar-SA"; rec.interimResults = false; rec.maxAlternatives = 1;
+        b.classList.add("flash");
+        rec.onresult = e => { inp.value = e.results[0][0].transcript.trim(); try { inp.focus(); } catch(_){} };
+        rec.onend = () => b.classList.remove("flash");
+        rec.onerror = () => { b.classList.remove("flash"); inp.placeholder = "لم يُلتقط الصوت، حاول مرة أخرى"; };
+        rec.start();
+      } catch(e){ inp.placeholder = "تعذّر تشغيل الإدخال الصوتي"; }
+    };
+    return b;
+  }
   // شريط إضافة يظهر من زر «＋ مهمة» في صفحة التقليب؛ يحدد الوضع حسب الصفحة الحالية
   function openAddBar(toFocus){
     let bar = $("addbar");
@@ -804,7 +823,7 @@
     const submit = () => { const v = inp.value.trim(); close(); if (v) addTask(v, toFocus); };
     ok.onclick = submit; no.onclick = close;
     inp.onkeydown = e => { if (e.key === "Enter") submit(); else if (e.key === "Escape") close(); };
-    bar.append(inp, ok, no); document.body.append(bar);
+    bar.append(inp, voiceMic(inp), ok, no); document.body.append(bar);
     try { inp.focus(); } catch(e){}
   }
   function openRev(mode){ revMode = mode || "focus"; revOpen = true; buildRev(); $("rot").style.display = "none"; $("rev").style.display = "flex"; }
