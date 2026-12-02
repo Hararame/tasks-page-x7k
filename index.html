@@ -302,12 +302,33 @@
   // ═══════════ التجهيز ═══════════
   const ar = n => n.toLocaleString("ar-SA");
   const $ = id => document.getElementById(id);
+  // المهام المضافة من الصفحة نفسها (EXTRA) تُحفظ محلياً وتُزامن عبر Supabase مع التركيز والمنجز
+  let EXTRA = [], LOG = [];
+  try { EXTRA = JSON.parse(localStorage.getItem("tasks-extra-v1") || "[]"); } catch(e){}
+  try { LOG = JSON.parse(localStorage.getItem("tasks-log-v1") || "[]"); } catch(e){}
   const pages = [];
-  if (MAIN && MAIN.t) pages.push({...MAIN, main:true});
-  TASKS.forEach(x => pages.push(x));
+  let HALF = 0;
+  function rebuildPages(){
+    pages.length = 0;
+    if (MAIN && MAIN.t) pages.push({...MAIN, main:true});
+    TASKS.forEach(x => pages.push(x));
+    EXTRA.forEach(x => pages.push(x));
+    HALF = Math.ceil(pages.length / 2);
+  }
+  rebuildPages();
   const key = p => p.t.replace(/<[^>]+>/g,"");
   const numOf = i => pages[i].main ? "★" : ar(MAIN && MAIN.t ? i : i + 1);
-  const HALF = Math.ceil(pages.length / 2);
+  // سجل الإنجاز: كل تغيير (تم، إعادة، تركيز، إضافة) يُسجَّل بوقته، ليراجعه Claude لاحقًا
+  const logEv = (a, t) => {
+    LOG.push({a, t: String(t).replace(/<[^>]+>/g,""), at: new Date().toISOString()});
+    if (LOG.length > 800) LOG = LOG.slice(-800);
+    try { localStorage.setItem("tasks-log-v1", JSON.stringify(LOG)); } catch(e){}
+  };
+  const mergeLog = (a, b) => {
+    const seen = new Map();
+    [...a, ...b].forEach(e => { if (e && e.at) seen.set(e.at + "|" + e.a + "|" + e.t, e); });
+    return [...seen.values()].sort((x, y) => x.at < y.at ? -1 : x.at > y.at ? 1 : 0).slice(-800);
+  };
 
   // حالة هذا الجهاز فقط (موضع الدوران، التثبيت، والشطب من الريموت)
   const S = {view:"rot", pos:0, pinned:false, done:[], focus:[], order:[]};
@@ -334,6 +355,13 @@
     if (Array.isArray(d.focus)) S.focus = d.focus;
     if (Array.isArray(d.done)) S.done = d.done;
     if (Array.isArray(d.order)) S.order = d.order;
+    if (Array.isArray(d.extra)) {
+      EXTRA = d.extra;
+      try { localStorage.setItem("tasks-extra-v1", JSON.stringify(EXTRA)); } catch(e){}
+      rebuildPages();
+    } else if (EXTRA.length) pushShared();   // صف قديم بلا مهام مضافة: ندفع المحلي إليه
+    if (Array.isArray(d.log)) LOG = mergeLog(LOG, d.log);
+    try { localStorage.setItem("tasks-log-v1", JSON.stringify(LOG)); } catch(e){}
     // في وضع المركّز عليها: إن لم تعد المهمة الحالية ضمن المركّز عليها، انتقل إلى أول مهمة مركّزة متبقية
     if (!S.showAll && focusOn() && !(isFocus(pages[S.pos]) && !isDone(pages[S.pos]))) {
       const first = pages.findIndex(q => isFocus(q) && !isDone(q));
@@ -347,7 +375,7 @@
     fetch(SB_URL + "/rest/v1/tasks_state?id=eq.main", {
       method: "PATCH",
       headers: Object.assign({Prefer: "return=minimal"}, SB_HEAD),
-      body: JSON.stringify({data: {focus: S.focus || [], done: S.done || [], order: S.order || []}, updated_at: new Date().toISOString()})
+      body: JSON.stringify({data: {focus: S.focus || [], done: S.done || [], order: S.order || [], extra: EXTRA, log: LOG.slice(-300)}, updated_at: new Date().toISOString()})
     }).catch(() => {});
   }
   async function initShared(){
@@ -630,7 +658,7 @@
         clr.textContent = clrArm ? "تأكيد: مسح كل المنجزة" : "🗑 مسح المنجزة";
         clr.onclick = () => {
           if (!clrArm) { clrArm = true; buildRev(); setTimeout(() => { clrArm = false; if (revOpen && revMode === "done") buildRev(); }, 4000); return; }
-          clrArm = false; S.done = []; save(); pushShared(); buildRev(); renderRot();
+          clrArm = false; logEv("مسح المنجزة", "الكل"); S.done = []; save(); pushShared(); buildRev(); renderRot();
         };
         R.append(clr);
       } else {
@@ -642,11 +670,22 @@
         row.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt">' + p.t + '</span>';
         const rs = document.createElement("button");
         rs.className = "rev-restore"; rs.textContent = "↺ إعادة إلى المهام";
-        rs.onclick = () => { S.done = S.done.filter(x => x !== key(p)); save(); pushShared(); buildRev(); renderRot(); };
+        rs.onclick = () => { S.done = S.done.filter(x => x !== key(p)); logEv("إعادة إلى المهام", key(p)); save(); pushShared(); buildRev(); renderRot(); };
         row.append(rs); R.append(row);
       });
       return;
     }
+    // إضافة مهمة جديدة من الصفحة: تُضاف إلى المركّز عليها مباشرة، وتُزامن مع كل الأجهزة
+    const addRow = document.createElement("div"); addRow.className = "add-row";
+    addRow.style.cssText = "display:flex;gap:.5em;margin:.5em 0;direction:rtl";
+    const addIn = document.createElement("input"); addIn.type = "text"; addIn.placeholder = "اكتب مهمة جديدة";
+    addIn.style.cssText = "flex:1;font-size:1.1em;padding:.4em .6em";
+    const addBtn = document.createElement("button"); addBtn.textContent = "＋ إضافة";
+    addBtn.style.cssText = "font-size:1.1em;padding:.4em .8em";
+    const doAdd = () => { const v = addIn.value.trim(); if (v) addTask(v); };
+    addBtn.onclick = doAdd;
+    addIn.onkeydown = e => { if (e.key === "Enter") doAdd(); };
+    addRow.append(addIn, addBtn); R.append(addRow);
     const items = focusItems();
     if (!items.length) {
       const e = document.createElement("div"); e.className = "rev-empty";
@@ -738,6 +777,16 @@
     row.addEventListener("touchstart", e => start(e.touches[0].clientY, true), { passive: true });
     row.addEventListener("pointerdown", e => { if (e.pointerType !== "touch") start(e.clientY, false); });
   }
+  function addTask(text){
+    const t = text.replace(/[<>]/g, "").trim();
+    if (!t || pages.some(p => key(p) === t)) return;   // لا تكرار
+    EXTRA.push({t});
+    try { localStorage.setItem("tasks-extra-v1", JSON.stringify(EXTRA)); } catch(e){}
+    rebuildPages();
+    S.focus = (S.focus || []).concat([t]);
+    logEv("إضافة", t);
+    save(); pushShared(); buildRev(); renderRot();
+  }
   function openRev(mode){ revMode = mode || "focus"; revOpen = true; buildRev(); $("rot").style.display = "none"; $("rev").style.display = "flex"; }
   function closeRev(){ revOpen = false; $("rev").style.display = "none"; $("rot").style.display = "flex"; renderRot(); }
   $("bRev").onclick = () => openRev("focus");
@@ -791,6 +840,7 @@
     const p = pages[S.pos], k = key(p);
     S.focus = (S.focus || []).filter(x => x !== k);
     if (on) S.focus.push(k);
+    logEv(on ? "تركيز" : "إزالة تركيز", k);
     save(); pushShared(); renderRot();                         // الزر لا ينقل الصفحة، ولا يغيّر وضع التقليب
     btn.classList.add("flash");
     setTimeout(() => { btn.classList.remove("flash"); focusLock = false; }, 450);
@@ -803,8 +853,8 @@
   $("bDone").onclick = () => {
     const p = pages[S.pos], k = key(p);
     if (p.done) return;
-    if (S.done.includes(k)) { S.done = S.done.filter(x => x !== k); save(); pushShared(); renderRot(); return; }
-    S.done.push(k); pushShared(); S.pinned = false; go(nextManual(S.pos), true);
+    if (S.done.includes(k)) { S.done = S.done.filter(x => x !== k); logEv("إعادة إلى المهام", k); save(); pushShared(); renderRot(); return; }
+    S.done.push(k); logEv("تم", k); pushShared(); S.pinned = false; go(nextManual(S.pos), true);
   };
   const markInput = () => { lastInput = Date.now(); };
   ["keydown","pointerdown","touchstart","wheel"].forEach(ev => document.addEventListener(ev, markInput, true));
@@ -942,8 +992,8 @@
     try {
       const row = await sbLoad();
       if (!row || !row.data || !Array.isArray(row.data.focus) || !Array.isArray(row.data.done)) return;
-      const remote = JSON.stringify({f: row.data.focus, d: row.data.done, o: row.data.order || []});
-      const local = JSON.stringify({f: S.focus || [], d: S.done || [], o: S.order || []});
+      const remote = JSON.stringify({f: row.data.focus, d: row.data.done, o: row.data.order || [], x: row.data.extra || []});
+      const local = JSON.stringify({f: S.focus || [], d: S.done || [], o: S.order || [], x: EXTRA});
       if (remote !== local) applyRemote(row);
     } catch(e) {}
   }, 5000);
