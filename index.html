@@ -1011,6 +1011,8 @@
   ["keydown","pointerdown","touchstart","wheel"].forEach(ev => document.addEventListener(ev, markInput, true));
 
   document.addEventListener("keydown", e => {
+    // حقول الإدخال تتعامل مع مفاتيحها بنفسها (Backspace يمسح الحرف، لا يغلق الصفحة)
+    if (e.target && e.target.matches && e.target.matches("input,textarea,[contenteditable]")) return;
     const k = e.key, back = ["Escape","Backspace","BrowserBack","GoBack"].includes(k);
     if (revOpen) { if (back) { closeRev(); e.preventDefault(); } return; }
     if (S.view === "rot") {
