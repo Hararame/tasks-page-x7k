@@ -1106,9 +1106,31 @@
     } catch(e){}
   }
   // تنبيه مستقل كل 3 دقائق، بغض النظر عن الدوران
-  const REMIND_SEC = 180;
-  // لا يُصدر التنبيه إذا كان المستخدم يقلّب المهام الآن (آخر لمس/ضغطة/مفتاح قبل أقل من 15 ثانية)
-  setInterval(() => { if (Date.now() - lastInput > 15000) beep(); }, REMIND_SEC * 1000);
+  const REMIND_SEC = 300;
+  // التذكير المرئي على الجوال: لمحة تختفي وحدها، وتثبت إن ضُغطت، ثم تُغلق بضغطة أخرى
+  const GLANCE_SEC = 8;
+  let glanceTimer = null, glancePinned = false;
+  function hideGlance(){
+    clearTimeout(glanceTimer); glancePinned = false;
+    const g = $("glance"); if (g) g.remove();
+  }
+  function showGlance(){
+    if (!isPhone()) return;
+    const p = pages[S.pos]; if (!p) return;
+    hideGlance();
+    const g = document.createElement("div"); g.id = "glance";
+    g.style.cssText = "position:fixed;left:.6em;right:.6em;top:.6em;z-index:70;background:#1c2240;border:2px solid #f0b94a;border-radius:12px;padding:.7em .9em;color:#eef;font-size:1.05rem;font-weight:700;direction:rtl;box-sizing:border-box;box-shadow:0 6px 20px #000a";
+    g.textContent = "⏰ تذكير: " + key(p);
+    g.onclick = () => {
+      if (glancePinned) { hideGlance(); return; }        // ضغطة ثانية: إغلاق
+      glancePinned = true; clearTimeout(glanceTimer);      // ضغطة أولى: تثبيت
+      g.textContent = "📌 " + key(p) + "  (اضغط للإغلاق)";
+    };
+    document.body.append(g);
+    glanceTimer = setTimeout(() => { if (!glancePinned) hideGlance(); }, GLANCE_SEC * 1000);
+  }
+  // كل 5 دقائق: تنبيه صوتي، وعلى الجوال لمحة. لا يُصدر إذا كان المستخدم يقلّب المهام الآن (آخر لمس/ضغطة/مفتاح قبل أقل من 15 ثانية)
+  setInterval(() => { if (Date.now() - lastInput > 15000) { beep(); showGlance(); } }, REMIND_SEC * 1000);
   // الوميض البصري فقط عند تغيير البند؛ الصوت يأتي من التنبيه المستقل كل 3 دقائق
   function pulse(el){
     el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse");
