@@ -731,9 +731,10 @@
         ev.stopPropagation();
         const k = key(p);
         if (!S.done.includes(k)) S.done.push(k);
-        logEv("تم", k); save(); pushShared();
-        if (pages[S.pos] && key(pages[S.pos]) === k) { S.pinned = false; go(nextManual(S.pos), true); }
-        buildRev(); renderRot();
+        logEv("تم", k);
+        if (pages[S.pos] && key(pages[S.pos]) === k) { S.pinned = false; S.pos = nextManual(S.pos); }
+        save(); pushShared();
+        openRev("done");   // تنتقل الشاشة إلى قائمة المنجزة
       };
       row.append(b, doneBtn, editBtn(p));
       attachDrag(row);
