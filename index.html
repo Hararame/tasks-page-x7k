@@ -729,12 +729,12 @@
       doneBtn.style.cssText = "flex:none;font-size:1.1em;padding:.2em .6em";
       doneBtn.onclick = ev => {
         ev.stopPropagation();
+        // تم هنا = إزالة من قائمة التركيز فقط؛ تبقى المهمة في القائمة الرئيسية
         const k = key(p);
-        if (!S.done.includes(k)) S.done.push(k);
-        logEv("تم", k);
-        if (pages[S.pos] && key(pages[S.pos]) === k) { S.pinned = false; S.pos = nextManual(S.pos); }
+        S.focus = (S.focus || []).filter(x => x !== k);
+        logEv("إزالة من التركيز", k);
         save(); pushShared();
-        openRev("done");   // تنتقل الشاشة إلى قائمة المنجزة
+        closeRev();   // العودة مباشرة إلى القائمة الرئيسية للمهام
       };
       row.append(b, doneBtn, editBtn(p));
       attachDrag(row);
