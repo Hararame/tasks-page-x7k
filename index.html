@@ -1121,11 +1121,22 @@
     const g = document.createElement("div"); g.id = "glance";
     g.style.cssText = "position:fixed;left:.6em;right:.6em;top:.6em;z-index:70;background:#1c2240;border:2px solid #f0b94a;border-radius:12px;padding:.7em .9em;color:#eef;font-size:1.05rem;font-weight:700;direction:rtl;box-sizing:border-box;box-shadow:0 6px 20px #000a";
     g.textContent = "⏰ تذكير: " + key(p);
-    g.onclick = () => {
-      if (glancePinned) { hideGlance(); return; }        // ضغطة ثانية: إغلاق
-      glancePinned = true; clearTimeout(glanceTimer);      // ضغطة أولى: تثبيت
-      g.textContent = "📌 " + key(p) + "  (اضغط للإغلاق)";
-    };
+    // لمسة سريعة: إغلاق فوري · تحريك الإصبع للأعلى أو الأسفل: تثبيت (تبقى أثناء مراجعة المهام)
+    g.style.touchAction = "none";
+    let gy = 0, gDown = false;
+    g.addEventListener("pointerdown", e => { gy = e.clientY; gDown = true; e.preventDefault(); });
+    g.addEventListener("pointerup", e => {
+      if (!gDown) return; gDown = false;
+      if (Math.abs(e.clientY - gy) > 25) {                 // تحريك: تثبيت
+        if (!glancePinned) {
+          glancePinned = true; clearTimeout(glanceTimer);
+          g.textContent = "📌 " + key(p) + "  (لمسة سريعة للإغلاق)";
+        }
+      } else {                                             // لمسة سريعة: إغلاق
+        hideGlance();
+      }
+    });
+    g.addEventListener("pointercancel", () => { gDown = false; });
     document.body.append(g);
     glanceTimer = setTimeout(() => { if (!glancePinned) hideGlance(); }, GLANCE_SEC * 1000);
   }
