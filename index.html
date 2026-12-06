@@ -662,6 +662,7 @@
 
   // ═══════════ مراجعة المهام المركّز عليها (لا تُحفظ الحالة، تُفتح وتُغلق فقط) ═══════════
   let revOpen = false, revMode = "focus", clrArm = false;
+  let focusOpenKey = null;   // المهمة المكبّرة في قائمة التركيز
   function buildRev(){
     const R = $("rev"); R.innerHTML = "";
     const back = document.createElement("button");
@@ -716,27 +717,38 @@
       e.textContent = "لا توجد مهام مركّز عليها"; R.append(e);
     }
     items.forEach(([p, i]) => {
+      const k = key(p), open = focusOpenKey === k;
       const row = document.createElement("div"); row.className = "rev-row";
-      row.dataset.key = key(p);
+      row.dataset.key = k;
       row.style.userSelect = "none"; row.style.webkitUserSelect = "none";
-      const b = document.createElement("button");
-      b.className = "rev-item" + (isDone(p) ? " done" : "");
-      b.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt">' + p.t + '</span>';
-      b.onclick = () => { if (dragJustEnded) { dragJustEnded = false; return; } closeRev(); S.pinned = true; go(i, false); };
-      b.style.flex = "1"; b.style.minWidth = "0";
-      // زر تم: تنتقل المهمة إلى المنجزة (وتختفي من قائمة التركيز)
-      const doneBtn = document.createElement("button"); doneBtn.textContent = "✔ تم"; doneBtn.title = "تم";
-      doneBtn.style.cssText = "flex:none;font-size:1.1em;padding:.2em .6em";
-      doneBtn.onclick = ev => {
-        ev.stopPropagation();
-        // تم هنا = إزالة من قائمة التركيز فقط؛ تبقى المهمة في القائمة الرئيسية
-        const k = key(p);
-        S.focus = (S.focus || []).filter(x => x !== k);
-        logEv("إزالة من التركيز", k);
-        save(); pushShared();
-        closeRev();   // العودة مباشرة إلى القائمة الرئيسية للمهام
-      };
-      row.append(b, doneBtn, editBtn(p));
+      row.style.flexWrap = "wrap";
+      row.style.padding = open ? "1.2vh 2vw" : ".3vh 2vw";
+      // قائمة مختصرة بخط صغير: لمسة على المهمة تكبّرها وتظهر أزرارها
+      const b = document.createElement("button"); b.className = "rev-item";
+      b.style.cssText = "flex:1;min-width:0;padding:0;margin:0;background:none;border:0;color:inherit;text-align:start";
+      b.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt" style="font-size:' + (open ? "3.4vh" : "2.2vh") + ';font-weight:' + (open ? 700 : 500) + '">' + p.t + '</span>';
+      b.onclick = () => { if (dragJustEnded) { dragJustEnded = false; return; } focusOpenKey = open ? null : k; buildRev(); };
+      row.append(b);
+      if (open) {
+        const bar = document.createElement("div");
+        bar.style.cssText = "display:flex;gap:1.5vw;width:100%;justify-content:flex-end;flex-wrap:wrap;margin-top:1vh";
+        const view = document.createElement("button"); view.textContent = "👁 عرض";
+        view.style.cssText = "flex:none;font-size:1.1em;padding:.2em .6em";
+        view.onclick = ev => { ev.stopPropagation(); focusOpenKey = null; closeRev(); S.pinned = true; go(i, false); };
+        const doneBtn = document.createElement("button"); doneBtn.textContent = "✔ تم"; doneBtn.title = "تم";
+        doneBtn.style.cssText = "flex:none;font-size:1.1em;padding:.2em .6em";
+        doneBtn.onclick = ev => {
+          // تم هنا = إزالة من قائمة التركيز فقط؛ تبقى المهمة في القائمة الرئيسية
+          ev.stopPropagation();
+          S.focus = (S.focus || []).filter(x => x !== k);
+          focusOpenKey = null;
+          logEv("إزالة من التركيز", k);
+          save(); pushShared();
+          closeRev();
+        };
+        bar.append(view, doneBtn, editBtn(p));
+        row.append(bar);
+      }
       attachDrag(row);
       R.append(row);
     });
