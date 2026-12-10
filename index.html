@@ -897,7 +897,10 @@
     EXTRA.push({t});
     try { localStorage.setItem("tasks-extra-v1", JSON.stringify(EXTRA)); } catch(e){}
     rebuildPages();
-    if (toFocus) S.focus = (S.focus || []).concat([t]);
+    if (toFocus) {
+      S.focus = (S.focus || []).concat([t]);
+      S.order = [t, ...(S.order || []).filter(x => x !== t)];   // المهمة الجديدة في أول قائمة التركيز
+    }
     logEv(toFocus ? "إضافة للتركيز" : "إضافة", t);
     save(); pushShared(); buildRev(); renderRot();
     if (revOpen) { const R = $("rev"); R.scrollTop = R.scrollHeight; }
