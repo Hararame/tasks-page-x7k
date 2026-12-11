@@ -318,13 +318,14 @@
       const base = x.base || x.t.replace(/<[^>]+>/g,"");
       const q = {...x, base};
       const o = OVR[base];
-      if (o) { q.t = o.t; if (o.sub) q.sub = o.sub; else delete q.sub; }
+      if (o && o.t) { q.t = o.t; if (o.sub) q.sub = o.sub; else delete q.sub; }   // تعديل النص فقط إن وُجد
       if (isMain) q.main = true;
       return q;
     };
-    if (MAIN && MAIN.t) pages.push(mk(MAIN, true));
-    TASKS.forEach(x => pages.push(mk(x, false)));
-    EXTRA.forEach(x => pages.push(mk(x, false)));
+    const shown = x => !(OVR[x.base || x.t.replace(/<[^>]+>/g,"")] || {}).hidden;   // المهام المحذوفة لا تظهر
+    if (MAIN && MAIN.t && shown(MAIN)) pages.push(mk(MAIN, true));
+    TASKS.filter(shown).forEach(x => pages.push(mk(x, false)));
+    EXTRA.filter(shown).forEach(x => pages.push(mk(x, false)));
     HALF = Math.ceil(pages.length / 2);
   }
   rebuildPages();
@@ -663,7 +664,7 @@
 
   // ═══════════ مراجعة المهام المركّز عليها (لا تُحفظ الحالة، تُفتح وتُغلق فقط) ═══════════
   let revOpen = false, revMode = "focus", clrArm = false;
-  // الأولوية: حتى 3 مهام، لكل واحدة لون (أحمر، ثم برتقالي، ثم أصفر)
+  // الأولوية: حتى 3 مهام، باللون الأحمر
   function toast(msg){
     let t = $("toast");
     if (!t) { t = document.createElement("div"); t.id = "toast";
@@ -671,6 +672,25 @@
       document.body.append(t); }
     t.textContent = msg; t.style.display = "block";
     clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = "none"; }, 2000);
+  }
+  let focusMenuKey = null, delArmed = false, suppressClick = false;
+  // حذف مهمة: تُزال من التركيز والمنجزة والترتيب؛ المضافة تُحذف، والأصلية تُخفى
+  function deleteTask(p){
+    const k = key(p), base = p.base || k;
+    S.focus = (S.focus || []).filter(x => x !== k);
+    S.done = (S.done || []).filter(x => x !== k);
+    S.order = (S.order || []).filter(x => x !== k);
+    S.prio = (S.prio || []).filter(x => x !== k);
+    EXTRA = EXTRA.filter(x => x.t !== base);
+    try { localStorage.setItem("tasks-extra-v1", JSON.stringify(EXTRA)); } catch(e){}
+    OVR[base] = Object.assign({}, OVR[base] || {}, {hidden: true});
+    persistOvr();
+    focusMenuKey = null; delArmed = false;
+    rebuildPages();
+    // المؤشر قد يقع على مهمة حُذفت أو يخرج عن القائمة: نعيده إلى مهمة صالحة
+    if (!pages[S.pos]) S.pos = 0;
+    if (focusOn() && !eligible(pages[S.pos])) S.pos = nextIndex(S.pos);
+    logEv("حذف", k); save(); pushShared(); buildRev(); renderRot();
   }
   function togglePrio(k){
     const P = S.prio || [];
@@ -733,18 +753,47 @@
       e.textContent = "لا توجد مهام مركّز عليها"; R.append(e);
     }
     items.forEach(([p, i]) => {
-      const k = key(p), pi = (S.prio || []).indexOf(k), isP = pi >= 0;
+      const k = key(p), isP = (S.prio || []).includes(k), open = focusMenuKey === k;
       const row = document.createElement("div"); row.className = "rev-row";
       row.dataset.key = k;
       row.style.userSelect = "none"; row.style.webkitUserSelect = "none";
-      // قائمة مختصرة بخط صغير؛ الضغط المطوّل يبدّل الأولوية (لون مميز، حتى 3 مهام)
-      const color = ["#e74c3c", "#f39c12", "#f1c40f"][pi];
+      row.style.flexWrap = "wrap";
       row.style.padding = isP ? "1.4vh 2vw" : ".3vh 2vw";
-      if (isP) { row.style.background = color; row.style.color = pi === 0 ? "#fff" : "#111"; }
+      // الأولوية: أحمر وتكبير قليل
+      if (isP) { row.style.background = "#e74c3c"; row.style.color = "#fff"; }
       const b = document.createElement("button"); b.className = "rev-item";
       b.style.cssText = "flex:1;min-width:0;padding:0;margin:0;background:none;border:0;color:inherit;text-align:start;pointer-events:none";
       b.innerHTML = '<span class="n" style="color:inherit">' + numOf(i) + '</span><span class="txt" style="color:inherit;font-size:' + (isP ? "3vh" : "2.2vh") + ';font-weight:' + (isP ? 700 : 500) + '">' + p.t + '</span>';
       row.append(b);
+      // لمسة بسيطة: قائمة التعديل والحذف
+      row.addEventListener("click", () => {
+        if (suppressClick || dragJustEnded) { dragJustEnded = false; return; }
+        focusMenuKey = open ? null : k; delArmed = false; buildRev();
+      });
+      if (open) {
+        const bar = document.createElement("div");
+        bar.style.cssText = "display:flex;gap:1.5vw;width:100%;justify-content:flex-end;flex-wrap:wrap;margin-top:1vh";
+        const ed = document.createElement("button"); ed.textContent = "✎ تعديل";
+        ed.style.cssText = "flex:none;font-size:1.1em;padding:.2em .6em";
+        ed.onclick = ev => { ev.stopPropagation(); focusMenuKey = null; openEditBar(p); };
+        const dl = document.createElement("button"); dl.textContent = delArmed ? "تأكيد الحذف" : "🗑 حذف";
+        dl.style.cssText = "flex:none;font-size:1.1em;padding:.2em .6em";
+        dl.onclick = ev => {
+          ev.stopPropagation();
+          if (!delArmed) { delArmed = true; buildRev(); setTimeout(() => { if (focusMenuKey === k) { delArmed = false; buildRev(); } }, 4000); return; }
+          deleteTask(p);
+        };
+        const rm = document.createElement("button"); rm.textContent = "✔ إزالة من التركيز";
+        rm.style.cssText = "flex:none;font-size:1.1em;padding:.2em .6em";
+        rm.onclick = ev => {
+          ev.stopPropagation();
+          S.focus = (S.focus || []).filter(x => x !== k); S.prio = (S.prio || []).filter(x => x !== k);
+          focusMenuKey = null; delArmed = false;
+          logEv("إزالة من التركيز", k); save(); pushShared(); closeRev();
+        };
+        bar.append(ed, dl, rm);
+        row.append(bar);
+      }
       attachDrag(row, () => togglePrio(k));
       R.append(row);
     });
@@ -807,7 +856,7 @@
       if (!dragging) return;
       dragging = false;
       row.style.opacity = ""; row.style.boxShadow = "";
-      if (!moved) { if (onLong) onLong(); return; }   // ضغط مطوّل بلا تحريك: تبديل الأولوية
+      if (!moved) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 400); if (onLong) onLong(); return; }   // ضغط مطوّل بلا تحريك: تبديل الأولوية
       dragJustEnded = true;
       reorderFocus([...row.parentNode.querySelectorAll(".rev-row[data-key]")].map(r => r.dataset.key));
     }
@@ -892,6 +941,7 @@
   function addTask(text, toFocus = true){
     const t = text.replace(/[<>]/g, "").trim();
     if (!t || pages.some(p => key(p) === t)) return;   // لا تكرار
+    if (OVR[t] && OVR[t].hidden) { delete OVR[t].hidden; if (!Object.keys(OVR[t]).length) delete OVR[t]; persistOvr(); }
     EXTRA.push({t});
     try { localStorage.setItem("tasks-extra-v1", JSON.stringify(EXTRA)); } catch(e){}
     rebuildPages();
