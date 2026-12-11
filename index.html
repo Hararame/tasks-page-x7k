@@ -343,7 +343,7 @@
   };
 
   // حالة هذا الجهاز فقط (موضع الدوران، التثبيت، والشطب من الريموت)
-  const S = {view:"rot", pos:0, pinned:false, done:[], focus:[], order:[]};
+  const S = {view:"rot", pos:0, pinned:false, done:[], focus:[], order:[], prio:[]};
   try { Object.assign(S, JSON.parse(localStorage.getItem("tasks-tv-v4")||"{}")); } catch(e){}
   const save = () => { try { localStorage.setItem("tasks-tv-v4", JSON.stringify(S)); } catch(e){} };
   // ── الحالة المشتركة (التركيز والمنجَز) داخل قاعدة بيانات المنصة، فلا تضيع بإطفاء الجهاز ──
@@ -367,6 +367,7 @@
     if (Array.isArray(d.focus)) S.focus = d.focus;
     if (Array.isArray(d.done)) S.done = d.done;
     if (Array.isArray(d.order)) S.order = d.order;
+    if (Array.isArray(d.prio)) S.prio = d.prio;
     if (Array.isArray(d.extra)) {
       EXTRA = d.extra;
       try { localStorage.setItem("tasks-extra-v1", JSON.stringify(EXTRA)); } catch(e){}
@@ -388,11 +389,11 @@
     if (S.view === "rot") renderRot(); else { buildList(); fitList(); progress(); }
   }
   function pushShared(){
-    if (hasFully()) { try { fully.setStringSetting(FULLY_KEY, JSON.stringify({focus: S.focus || [], done: S.done || [], order: S.order || []})); } catch(e){} }
+    if (hasFully()) { try { fully.setStringSetting(FULLY_KEY, JSON.stringify({focus: S.focus || [], done: S.done || [], order: S.order || [], prio: S.prio || []})); } catch(e){} }
     fetch(SB_URL + "/rest/v1/tasks_state?id=eq.main", {
       method: "PATCH",
       headers: Object.assign({Prefer: "return=minimal"}, SB_HEAD),
-      body: JSON.stringify({data: {focus: S.focus || [], done: S.done || [], order: S.order || [], extra: EXTRA, ovr: OVR, log: LOG.slice(-300)}, updated_at: new Date().toISOString()})
+      body: JSON.stringify({data: {focus: S.focus || [], done: S.done || [], order: S.order || [], prio: S.prio || [], extra: EXTRA, ovr: OVR, log: LOG.slice(-300)}, updated_at: new Date().toISOString()})
     }).catch(() => {});
   }
   async function initShared(){
@@ -662,7 +663,22 @@
 
   // ═══════════ مراجعة المهام المركّز عليها (لا تُحفظ الحالة، تُفتح وتُغلق فقط) ═══════════
   let revOpen = false, revMode = "focus", clrArm = false;
-  let focusOpenKey = null;   // المهمة المكبّرة في قائمة التركيز
+  // الأولوية: حتى 3 مهام، لكل واحدة لون (أحمر، ثم برتقالي، ثم أصفر)
+  function toast(msg){
+    let t = $("toast");
+    if (!t) { t = document.createElement("div"); t.id = "toast";
+      t.style.cssText = "position:fixed;left:50%;bottom:4vh;transform:translateX(-50%);z-index:80;background:#1c2240;border:2px solid #f0b94a;color:#eef;padding:1em 1.5em;border-radius:1em;font-size:2.4vh;font-weight:700;direction:rtl;display:none";
+      document.body.append(t); }
+    t.textContent = msg; t.style.display = "block";
+    clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = "none"; }, 2000);
+  }
+  function togglePrio(k){
+    const P = S.prio || [];
+    if (P.includes(k)) { S.prio = P.filter(x => x !== k); logEv("إلغاء أولوية", k); }
+    else if (P.length >= 3) { toast("الحد الأقصى 3 مهام ذات أولوية، ألغِ واحدة أولًا"); return; }
+    else { S.prio = P.concat([k]); logEv("أولوية", k); }
+    save(); pushShared(); buildRev();
+  }
   function buildRev(){
     const R = $("rev"); R.innerHTML = "";
     const back = document.createElement("button");
@@ -717,39 +733,19 @@
       e.textContent = "لا توجد مهام مركّز عليها"; R.append(e);
     }
     items.forEach(([p, i]) => {
-      const k = key(p), open = focusOpenKey === k;
+      const k = key(p), pi = (S.prio || []).indexOf(k), isP = pi >= 0;
       const row = document.createElement("div"); row.className = "rev-row";
       row.dataset.key = k;
       row.style.userSelect = "none"; row.style.webkitUserSelect = "none";
-      row.style.flexWrap = "wrap";
-      row.style.padding = open ? "1.2vh 2vw" : ".3vh 2vw";
-      // قائمة مختصرة بخط صغير: لمسة على المهمة تكبّرها وتظهر أزرارها
+      // قائمة مختصرة بخط صغير؛ الضغط المطوّل يبدّل الأولوية (لون مميز، حتى 3 مهام)
+      const color = ["#e74c3c", "#f39c12", "#f1c40f"][pi];
+      row.style.padding = isP ? "1.4vh 2vw" : ".3vh 2vw";
+      if (isP) { row.style.background = color; row.style.color = pi === 0 ? "#fff" : "#111"; }
       const b = document.createElement("button"); b.className = "rev-item";
-      b.style.cssText = "flex:1;min-width:0;padding:0;margin:0;background:none;border:0;color:inherit;text-align:start";
-      b.innerHTML = '<span class="n">' + numOf(i) + '</span><span class="txt" style="font-size:' + (open ? "3.4vh" : "2.2vh") + ';font-weight:' + (open ? 700 : 500) + '">' + p.t + '</span>';
-      b.onclick = () => { if (dragJustEnded) { dragJustEnded = false; return; } focusOpenKey = open ? null : k; buildRev(); };
+      b.style.cssText = "flex:1;min-width:0;padding:0;margin:0;background:none;border:0;color:inherit;text-align:start;pointer-events:none";
+      b.innerHTML = '<span class="n" style="color:inherit">' + numOf(i) + '</span><span class="txt" style="color:inherit;font-size:' + (isP ? "3vh" : "2.2vh") + ';font-weight:' + (isP ? 700 : 500) + '">' + p.t + '</span>';
       row.append(b);
-      if (open) {
-        const bar = document.createElement("div");
-        bar.style.cssText = "display:flex;gap:1.5vw;width:100%;justify-content:flex-end;flex-wrap:wrap;margin-top:1vh";
-        const view = document.createElement("button"); view.textContent = "👁 عرض";
-        view.style.cssText = "flex:none;font-size:1.1em;padding:.2em .6em";
-        view.onclick = ev => { ev.stopPropagation(); focusOpenKey = null; closeRev(); S.pinned = true; go(i, false); };
-        const doneBtn = document.createElement("button"); doneBtn.textContent = "✔ تم"; doneBtn.title = "تم";
-        doneBtn.style.cssText = "flex:none;font-size:1.1em;padding:.2em .6em";
-        doneBtn.onclick = ev => {
-          // تم هنا = إزالة من قائمة التركيز فقط؛ تبقى المهمة في القائمة الرئيسية
-          ev.stopPropagation();
-          S.focus = (S.focus || []).filter(x => x !== k);
-          focusOpenKey = null;
-          logEv("إزالة من التركيز", k);
-          save(); pushShared();
-          closeRev();
-        };
-        bar.append(view, doneBtn, editBtn(p));
-        row.append(bar);
-      }
-      attachDrag(row);
+      attachDrag(row, () => togglePrio(k));
       R.append(row);
     });
   }
@@ -757,8 +753,8 @@
   let dragJustEnded = false;
   // اللمس: أحداث touch على المستند (أضمن على أندرويد من pointer events التي تُلغى أثناء الضغط المطوّل)
   // الماوس: pointer events
-  function attachDrag(row){
-    let timer = null, dragging = false, sy = 0;
+  function attachDrag(row, onLong){
+    let timer = null, dragging = false, sy = 0, moved = false;
     const listen = (touch) => {
       if (touch) {
         document.addEventListener("touchmove", onMove, { passive: false });
@@ -797,6 +793,7 @@
     };
     function onMove(e){
       const y = e.touches ? e.touches[0].clientY : e.clientY;
+      if (Math.abs(y - sy) > 10) moved = true;
       if (!dragging) { if (timer && Math.abs(y - sy) > 10) { clearTimeout(timer); timer = null; } return; }
       if (e.cancelable) e.preventDefault();
       lastY = y;
@@ -810,11 +807,12 @@
       if (!dragging) return;
       dragging = false;
       row.style.opacity = ""; row.style.boxShadow = "";
+      if (!moved) { if (onLong) onLong(); return; }   // ضغط مطوّل بلا تحريك: تبديل الأولوية
       dragJustEnded = true;
       reorderFocus([...row.parentNode.querySelectorAll(".rev-row[data-key]")].map(r => r.dataset.key));
     }
     const start = (y, touch) => {
-      sy = y; dragging = false; dragJustEnded = false;
+      sy = y; dragging = false; dragJustEnded = false; moved = false;
       unlisten(); listen(touch);
       timer = setTimeout(() => {
         timer = null; dragging = true;
@@ -1205,8 +1203,8 @@
     try {
       const row = await sbLoad();
       if (!row || !row.data || !Array.isArray(row.data.focus) || !Array.isArray(row.data.done)) return;
-      const remote = JSON.stringify({f: row.data.focus, d: row.data.done, o: row.data.order || [], x: row.data.extra || [], v: row.data.ovr || {}});
-      const local = JSON.stringify({f: S.focus || [], d: S.done || [], o: S.order || [], x: EXTRA, v: OVR});
+      const remote = JSON.stringify({f: row.data.focus, d: row.data.done, o: row.data.order || [], p: row.data.prio || [], x: row.data.extra || [], v: row.data.ovr || {}});
+      const local = JSON.stringify({f: S.focus || [], d: S.done || [], o: S.order || [], p: S.prio || [], x: EXTRA, v: OVR});
       if (remote !== local) applyRemote(row);
     } catch(e) {}
   }, 5000);
