@@ -344,7 +344,12 @@
   };
 
   // حالة هذا الجهاز فقط (موضع الدوران، التثبيت، والشطب من الريموت)
-  const S = {view:"rot", pos:0, pinned:false, done:[], focus:[], order:[], prio:[]};
+  const S = {view:"rot", pos:0, pinned:false, done:[], focus:[], order:[], prio:[], prioW:[], prioG:[]};
+  // ألوان الأولوية: 0 أحمر، 1 أبيض، 2 أخضر (حتى 3 مهام لكل لون)، 3 بلا لون
+  const PRIO_KEYS = ["prio", "prioW", "prioG"];
+  const PRIO_STYLE = [{bg:"#e74c3c", fg:"#fff"}, {bg:"#ffffff", fg:"#111"}, {bg:"#2ecc71", fg:"#111"}];
+  const lvlOf = k => { for (let l = 0; l < 3; l++) if ((S[PRIO_KEYS[l]] || []).includes(k)) return l; return 3; };
+  function clearPrio(k){ PRIO_KEYS.forEach(n => { S[n] = (S[n] || []).filter(x => x !== k); }); }
   try { Object.assign(S, JSON.parse(localStorage.getItem("tasks-tv-v4")||"{}")); } catch(e){}
   const save = () => { try { localStorage.setItem("tasks-tv-v4", JSON.stringify(S)); } catch(e){} };
   // ── الحالة المشتركة (التركيز والمنجَز) داخل قاعدة بيانات المنصة، فلا تضيع بإطفاء الجهاز ──
@@ -369,6 +374,8 @@
     if (Array.isArray(d.done)) S.done = d.done;
     if (Array.isArray(d.order)) S.order = d.order;
     if (Array.isArray(d.prio)) S.prio = d.prio;
+    if (Array.isArray(d.prioW)) S.prioW = d.prioW;
+    if (Array.isArray(d.prioG)) S.prioG = d.prioG;
     if (Array.isArray(d.extra)) {
       EXTRA = d.extra;
       try { localStorage.setItem("tasks-extra-v1", JSON.stringify(EXTRA)); } catch(e){}
@@ -390,11 +397,11 @@
     if (S.view === "rot") renderRot(); else { buildList(); fitList(); progress(); }
   }
   function pushShared(){
-    if (hasFully()) { try { fully.setStringSetting(FULLY_KEY, JSON.stringify({focus: S.focus || [], done: S.done || [], order: S.order || [], prio: S.prio || []})); } catch(e){} }
+    if (hasFully()) { try { fully.setStringSetting(FULLY_KEY, JSON.stringify({focus: S.focus || [], done: S.done || [], order: S.order || [], prio: S.prio || [], prioW: S.prioW || [], prioG: S.prioG || []})); } catch(e){} }
     fetch(SB_URL + "/rest/v1/tasks_state?id=eq.main", {
       method: "PATCH",
       headers: Object.assign({Prefer: "return=minimal"}, SB_HEAD),
-      body: JSON.stringify({data: {focus: S.focus || [], done: S.done || [], order: S.order || [], prio: S.prio || [], extra: EXTRA, ovr: OVR, log: LOG.slice(-300)}, updated_at: new Date().toISOString()})
+      body: JSON.stringify({data: {focus: S.focus || [], done: S.done || [], order: S.order || [], prio: S.prio || [], prioW: S.prioW || [], prioG: S.prioG || [], extra: EXTRA, ovr: OVR, log: LOG.slice(-300)}, updated_at: new Date().toISOString()})
     }).catch(() => {});
   }
   async function initShared(){
@@ -443,6 +450,8 @@
   const isFocus = p => (S.focus || []).includes(key(p));
   // المركّز عليها مرتبة حسب S.order، والباقي بترتيب القائمة الأصلي
   const focusItems = () => pages.map((p, i) => [p, i]).filter(([p]) => isFocus(p) && !isDone(p)).sort((a, b) => {
+    const la = lvlOf(key(a[0])), lb = lvlOf(key(b[0]));
+    if (la !== lb) return la - lb;
     const ia = (S.order || []).indexOf(key(a[0])), ib = (S.order || []).indexOf(key(b[0]));
     return ((ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib)) || (a[1] - b[1]);
   });
@@ -680,7 +689,7 @@
     S.focus = (S.focus || []).filter(x => x !== k);
     S.done = (S.done || []).filter(x => x !== k);
     S.order = (S.order || []).filter(x => x !== k);
-    S.prio = (S.prio || []).filter(x => x !== k);
+    clearPrio(k);
     EXTRA = EXTRA.filter(x => x.t !== base);
     try { localStorage.setItem("tasks-extra-v1", JSON.stringify(EXTRA)); } catch(e){}
     OVR[base] = Object.assign({}, OVR[base] || {}, {hidden: true});
@@ -692,11 +701,15 @@
     if (focusOn() && !eligible(pages[S.pos])) S.pos = nextIndex(S.pos);
     logEv("حذف", k); save(); pushShared(); buildRev(); renderRot();
   }
+  // الضغط المطوّل يمرّ على الألوان بالترتيب: أحمر ثم أبيض ثم أخضر ثم بلا لون، وتُتخطى الألوان الممتلئة
   function togglePrio(k){
-    const P = S.prio || [];
-    if (P.includes(k)) { S.prio = P.filter(x => x !== k); logEv("إلغاء أولوية", k); }
-    else if (P.length >= 3) { toast("الحد الأقصى 3 مهام ذات أولوية، ألغِ واحدة أولًا"); return; }
-    else { S.prio = P.concat([k]); logEv("أولوية", k); }
+    const cur = lvlOf(k);
+    let next = null;
+    for (let l = cur === 3 ? 0 : cur + 1; l < 3; l++) if ((S[PRIO_KEYS[l]] || []).length < 3) { next = l; break; }
+    if (next === null && cur === 3) { toast("الحد الأقصى 3 مهام لكل لون، ألغِ واحدة أولًا"); return; }
+    clearPrio(k);
+    if (next !== null) { S[PRIO_KEYS[next]] = (S[PRIO_KEYS[next]] || []).concat([k]); logEv("أولوية", k); }
+    else logEv("إلغاء أولوية", k);
     save(); pushShared(); buildRev();
   }
   function buildRev(){
@@ -753,14 +766,14 @@
       e.textContent = "لا توجد مهام مركّز عليها"; R.append(e);
     }
     items.forEach(([p, i]) => {
-      const k = key(p), isP = (S.prio || []).includes(k), open = focusMenuKey === k;
+      const k = key(p), lv = lvlOf(k), isP = lv < 3, open = focusMenuKey === k;
       const row = document.createElement("div"); row.className = "rev-row";
       row.dataset.key = k;
       row.style.userSelect = "none"; row.style.webkitUserSelect = "none";
       row.style.flexWrap = "wrap";
       row.style.padding = isP ? "1.4vh 2vw" : ".3vh 2vw";
       // الأولوية: أحمر وتكبير قليل
-      if (isP) { row.style.background = "#e74c3c"; row.style.color = "#fff"; }
+      if (isP) { row.style.background = PRIO_STYLE[lv].bg; row.style.color = PRIO_STYLE[lv].fg; }
       const b = document.createElement("button"); b.className = "rev-item";
       b.style.cssText = "flex:1;min-width:0;padding:0;margin:0;background:none;border:0;color:inherit;text-align:start;pointer-events:none";
       b.innerHTML = '<span class="n" style="color:inherit">' + numOf(i) + '</span><span class="txt" style="color:inherit;font-size:' + (isP ? "3vh" : "2.2vh") + ';font-weight:' + (isP ? 700 : 500) + '">' + p.t + '</span>';
@@ -787,7 +800,7 @@
         rm.style.cssText = "flex:none;font-size:1.1em;padding:.2em .6em";
         rm.onclick = ev => {
           ev.stopPropagation();
-          S.focus = (S.focus || []).filter(x => x !== k); S.prio = (S.prio || []).filter(x => x !== k);
+          S.focus = (S.focus || []).filter(x => x !== k); clearPrio(k);
           focusMenuKey = null; delArmed = false;
           logEv("إزالة من التركيز", k); save(); pushShared(); closeRev();
         };
@@ -1253,8 +1266,8 @@
     try {
       const row = await sbLoad();
       if (!row || !row.data || !Array.isArray(row.data.focus) || !Array.isArray(row.data.done)) return;
-      const remote = JSON.stringify({f: row.data.focus, d: row.data.done, o: row.data.order || [], p: row.data.prio || [], x: row.data.extra || [], v: row.data.ovr || {}});
-      const local = JSON.stringify({f: S.focus || [], d: S.done || [], o: S.order || [], p: S.prio || [], x: EXTRA, v: OVR});
+      const remote = JSON.stringify({f: row.data.focus, d: row.data.done, o: row.data.order || [], p: row.data.prio || [], w: row.data.prioW || [], g: row.data.prioG || [], x: row.data.extra || [], v: row.data.ovr || {}});
+      const local = JSON.stringify({f: S.focus || [], d: S.done || [], o: S.order || [], p: S.prio || [], w: S.prioW || [], g: S.prioG || [], x: EXTRA, v: OVR});
       if (remote !== local) applyRemote(row);
     } catch(e) {}
   }, 5000);
